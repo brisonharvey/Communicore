@@ -842,20 +842,40 @@ export function SettingsPane({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] text-epcot-text">Flight API</span>
-                  <select
-                    value={draft.flightProvider}
-                    onChange={(e) => {
-                      const provider = e.target.value as FlightProvider;
-                      void persistPatch(
-                        { flightProvider: provider },
-                        `Flight provider: ${provider}`
-                      );
-                    }}
-                    className="px-2 py-1 rounded-md bg-black/50 border border-epcot-ice/20 text-[11.5px] text-white outline-none"
+                  <div
+                    role="radiogroup"
+                    aria-label="Flight API provider"
+                    className="inline-flex rounded-md bg-black/45 border border-epcot-ice/20 p-0.5 gap-0.5"
                   >
-                    <option value="airlabs">AirLabs</option>
-                    <option value="flightaware">FlightAware AeroAPI</option>
-                  </select>
+                    {(
+                      [
+                        ['airlabs', 'AirLabs'],
+                        ['flightaware', 'FlightAware'],
+                      ] as Array<[FlightProvider, string]>
+                    ).map(([id, label]) => {
+                      const active = draft.flightProvider === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={saving}
+                          onClick={() => {
+                            if (active) return;
+                            void persistPatch({ flightProvider: id }, `Flight provider: ${label}`);
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'bg-epcot-violet/30 text-white border border-epcot-lavender/45'
+                              : 'text-epcot-muted hover:text-white border border-transparent'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11.5px]">
                   <label className="flex items-center gap-1.5 cursor-pointer text-epcot-text">
@@ -997,17 +1017,40 @@ export function SettingsPane({
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="text-epcot-text">Temperature Unit</span>
-                  <select
-                    value={draft.weatherUnit}
-                    onChange={(e) => {
-                      const unit = e.target.value as WeatherUnit;
-                      void persistPatch({ weatherUnit: unit }, `Weather unit: ${unit}`);
-                    }}
-                    className="px-2 py-0.5 rounded-md bg-black/50 border border-epcot-ice/20 text-[11px] text-white outline-none"
+                  <div
+                    role="radiogroup"
+                    aria-label="Temperature unit"
+                    className="inline-flex rounded-md bg-black/45 border border-epcot-ice/20 p-0.5 gap-0.5"
                   >
-                    <option value="fahrenheit">Fahrenheit (°F)</option>
-                    <option value="celsius">Celsius (°C)</option>
-                  </select>
+                    {(
+                      [
+                        ['fahrenheit', '°F'],
+                        ['celsius', '°C'],
+                      ] as Array<[WeatherUnit, string]>
+                    ).map(([id, label]) => {
+                      const active = draft.weatherUnit === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={saving}
+                          onClick={() => {
+                            if (active) return;
+                            void persistPatch({ weatherUnit: id }, `Weather unit: ${label}`);
+                          }}
+                          className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-medium transition-colors ${
+                            active
+                              ? 'bg-epcot-cyan/25 text-white border border-epcot-cyan/45'
+                              : 'text-epcot-muted hover:text-white border border-transparent'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
