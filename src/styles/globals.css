@@ -2,7 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Bundled typefaces (CSP blocks remote fonts): Outfit body, Montserrat EPCOT-style
+   wide-tracked headings, JetBrains Mono for data. Latin subset only. */
+@font-face {
+  font-family: 'Outfit';
+  src: url('../../node_modules/@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Montserrat';
+  src: url('../../node_modules/@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
+  /* Three theme accents drive every brand element (hub emblem, wordmark,
+     Spaceship Earth backdrop) so presets stay perfectly consistent. */
+  --epcot-accent-a: #7dd3fc;
+  --epcot-accent-b: #c084fc;
+  --epcot-accent-c: #f472b6;
   --epcot-bg-top: rgba(34, 46, 68, 0.72);
   --epcot-bg-mid: rgba(18, 25, 42, 0.80);
   --epcot-bg-bot: rgba(12, 14, 26, 0.88);
@@ -55,6 +86,9 @@
 
 /* Theme Preset: EPCOT '82 Retro (Future World rainbow pavilion stripe) */
 .communicore-shell[data-theme='epcot82'] {
+  --epcot-accent-a: #14b8a6;
+  --epcot-accent-b: #f59e0b;
+  --epcot-accent-c: #ec4899;
   --epcot-bg-top: rgba(34, 30, 44, 0.80);
   --epcot-bg-mid: rgba(20, 22, 34, 0.86);
   --epcot-bg-bot: rgba(14, 14, 24, 0.92);
@@ -107,6 +141,9 @@
 /* Theme Preset: Monorail (Sleek Aerospace Silver + Selectable Monorail Stripe) */
 .communicore-shell[data-theme='monorail'] {
   --monorail-stripe: #fb7185;
+  --epcot-accent-a: #e2e8f0;
+  --epcot-accent-b: var(--monorail-stripe);
+  --epcot-accent-c: #94a3b8;
   --monorail-stripe-soft: rgba(251, 113, 133, 0.15);
   --monorail-stripe-mid: rgba(251, 113, 133, 0.46);
   --epcot-bg-top: rgba(58, 66, 78, 0.78);
@@ -177,6 +214,9 @@
 
 /* Theme Preset: TRON / Tomorrowland Grid */
 .communicore-shell[data-theme='tron_grid'] {
+  --epcot-accent-a: #22d3ee;
+  --epcot-accent-b: #38bdf8;
+  --epcot-accent-c: #e0f2fe;
   --epcot-bg-top: rgba(6, 20, 34, 0.84);
   --epcot-bg-mid: rgba(4, 12, 22, 0.90);
   --epcot-bg-bot: rgba(2, 7, 14, 0.95);
@@ -224,6 +264,9 @@
 
 /* Theme Preset: Haunted Mansion (Royal Plum & Spectral Emerald) */
 .communicore-shell[data-theme='haunted_mansion'] {
+  --epcot-accent-a: #34d399;
+  --epcot-accent-b: #a855f7;
+  --epcot-accent-c: #2dd4bf;
   --epcot-bg-top: rgba(38, 20, 56, 0.82);
   --epcot-bg-mid: rgba(22, 13, 36, 0.88);
   --epcot-bg-bot: rgba(12, 8, 22, 0.94);
@@ -418,6 +461,31 @@
   );
 }
 
+/* CommuniCore wordmark: theme-driven tri-accent gradient text */
+.epcot-wordmark-core {
+  background: linear-gradient(
+    90deg,
+    var(--epcot-accent-a),
+    var(--epcot-accent-b),
+    var(--epcot-accent-c)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* CommuniCore hub: pavilion ring turns slowly while work is in flight */
+@keyframes epcot-hub-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.epcot-hub-spin {
+  transform-origin: 32px 32px;
+  animation: epcot-hub-rotate 6s linear infinite;
+}
+
 /* Subtle entrance animation */
 @keyframes epcot-fade-in {
   from {
@@ -435,7 +503,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .epcot-enter {
+  .epcot-enter,
+  .epcot-hub-spin {
     animation: none;
   }
 }

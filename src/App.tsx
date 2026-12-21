@@ -1305,7 +1305,7 @@ function App() {
         data-monorail-stripe={config.monorailStripe}
         className="communicore-shell w-full rounded-2xl overflow-hidden flex flex-col max-h-[512px]"
       >
-        <EpcotBackdrop theme={config.theme} monorailStripe={config.monorailStripe} />
+        <EpcotBackdrop />
         <div className="relative z-10 flex flex-col w-full">
           <SearchBar
             ref={inputRef}

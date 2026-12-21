@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import type { MonorailStripe, ThemePreset } from '../types/commands';
 
 const STEP_X = 36;
 const STEP_Y = STEP_X * 0.8660254; // Equilateral triangle height (~31.18)
@@ -9,11 +8,12 @@ interface StarlightProps {
   cx: number;
   cy: number;
   ray: number;
-  color: string;
+  accent: 'a' | 'b' | 'c';
 }
 
-function Starlight({ id, cx, cy, ray, color }: StarlightProps) {
+function Starlight({ id, cx, cy, ray, accent }: StarlightProps) {
   const inner = 1.05;
+  const color = `var(--epcot-accent-${accent})`;
   const points = [
     `${cx},${cy - ray}`,
     `${cx + inner},${cy - inner}`,
@@ -30,8 +30,8 @@ function Starlight({ id, cx, cy, ray, color }: StarlightProps) {
       <defs>
         <radialGradient id={id} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="0.72" />
-          <stop offset="28%" stopColor={color} stopOpacity="0.34" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
+          <stop offset="28%" style={{ stopColor: color, stopOpacity: 0.34 }} />
+          <stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} />
         </radialGradient>
       </defs>
       <circle cx={cx} cy={cy} r={ray * 1.2} fill={`url(#${id})`} />
@@ -40,46 +40,12 @@ function Starlight({ id, cx, cy, ray, color }: StarlightProps) {
   );
 }
 
-const MONORAIL_HEX: Record<MonorailStripe, string> = {
-  coral: '#fb7185',
-  lime: '#a3e635',
-  teal: '#2dd4bf',
-  gold: '#facc15',
-  blue: '#38bdf8',
-};
-
-function themePalette(theme: ThemePreset, stripe: MonorailStripe): [string, string, string] {
-  switch (theme) {
-    case 'epcot82':
-      return ['#14b8a6', '#f59e0b', '#f97316'];
-    case 'monorail': {
-      const accent = MONORAIL_HEX[stripe] ?? '#fb7185';
-      return ['#e2e8f0', accent, accent];
-    }
-    case 'tron_grid':
-      return ['#22d3ee', '#38bdf8', '#0ea5e9'];
-    case 'haunted_mansion':
-      return ['#a855f7', '#34d399', '#2dd4bf'];
-    case 'beacon_of_magic':
-    default:
-      return ['#c084fc', '#f472b6', '#fb7185'];
-  }
-}
-
-interface EpcotBackdropProps {
-  theme?: ThemePreset;
-  monorailStripe?: MonorailStripe;
-}
-
 /**
  * Purely decorative SVG backdrop rendering the Spaceship Earth geodesic
  * equilateral-triangle lattice and delicate 4-point starlight glints.
+ * Colors come from the active theme's `--epcot-accent-*` variables.
  */
-export function EpcotBackdrop({
-  theme = 'beacon_of_magic',
-  monorailStripe = 'coral',
-}: EpcotBackdropProps) {
-  const [c1, c2, c3] = themePalette(theme, monorailStripe);
+export function EpcotBackdrop() {
 
   const meshPath = useMemo(() => {
     const startX = 396;
@@ -117,18 +83,18 @@ export function EpcotBackdrop({
       <defs>
         <linearGradient id="epcot-mesh-grad" x1="396" y1="0" x2="672" y2="360" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#94a3b8" stopOpacity="0" />
-          <stop offset="45%" stopColor={c1} stopOpacity="0.12" />
-          <stop offset="80%" stopColor={c2} stopOpacity="0.17" />
-          <stop offset="100%" stopColor={c3} stopOpacity="0.19" />
+          <stop offset="45%" style={{ stopColor: 'var(--epcot-accent-a)', stopOpacity: 0.12 }} />
+          <stop offset="80%" style={{ stopColor: 'var(--epcot-accent-b)', stopOpacity: 0.17 }} />
+          <stop offset="100%" style={{ stopColor: 'var(--epcot-accent-c)', stopOpacity: 0.19 }} />
         </linearGradient>
       </defs>
 
       <path d={meshPath} stroke="url(#epcot-mesh-grad)" strokeWidth="0.75" fill="none" />
 
-      <Starlight id="star-zenith" cx={336} cy={3.5} ray={6.5} color={c2} />
-      <Starlight id="star-cyan" cx={614} cy={46} ray={8.0} color={c1} />
-      <Starlight id="star-pink" cx={644} cy={172} ray={6.5} color={c2} />
-      <Starlight id="star-rose" cx={568} cy={312} ray={6.0} color={c3} />
+      <Starlight id="star-zenith" cx={336} cy={9} ray={6.5} accent="b" />
+      <Starlight id="star-cyan" cx={622} cy={96} ray={8.0} accent="a" />
+      <Starlight id="star-pink" cx={644} cy={172} ray={6.5} accent="b" />
+      <Starlight id="star-rose" cx={568} cy={312} ray={6.0} accent="c" />
     </svg>
   );
 }

@@ -149,45 +149,98 @@ function detectBadge(
   return null;
 }
 
-/** Classic 5-ring EPCOT Center geometric emblem (matches Cairo draw_epcot_emblem) */
-function EpcotFiveRingEmblem({ isLoading }: { isLoading: boolean }) {
+/**
+ * CommuniCore hub emblem. CommuniCore was the central hub of Future World at EPCOT Center,
+ * with the pavilions arranged in a ring around it. A globe core sits at the center, eight
+ * spokes run out to a ring of pavilion nodes, and all colors come from the active theme.
+ */
+const HUB_CENTER = 32;
+const HUB_PAVILIONS = Array.from({ length: 8 }, (_, i) => {
+  const angle = ((i * 45 - 90) * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const at = (radius: number) => ({
+    x: Number((HUB_CENTER + radius * cos).toFixed(2)),
+    y: Number((HUB_CENTER + radius * sin).toFixed(2)),
+  });
+  return { index: i, inner: at(11), outer: at(23), node: at(27) };
+});
+const HUB_NODE_ACCENTS = ['a', 'b', 'c'] as const;
+
+function CommuniCoreHubEmblem({ isLoading }: { isLoading: boolean }) {
   return (
-    <div
-      className="relative w-9 h-9 shrink-0 flex items-center justify-center"
-      aria-hidden="true"
-    >
-      <svg
-        viewBox="0 0 64 64"
-        className={`w-9 h-9 ${isLoading ? 'animate-spin [animation-duration:3.5s]' : ''}`}
-      >
+    <div className="relative w-9 h-9 shrink-0 flex items-center justify-center" aria-hidden="true">
+      <svg viewBox="0 0 64 64" className="w-9 h-9">
         <defs>
-          <linearGradient id="epcot-emblem-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.96" />
-            <stop offset="48%" stopColor="#c084fc" stopOpacity="0.96" />
-            <stop offset="100%" stopColor="#f472b6" stopOpacity="0.96" />
+          <linearGradient id="hub-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" style={{ stopColor: 'var(--epcot-accent-a)' }} />
+            <stop offset="50%" style={{ stopColor: 'var(--epcot-accent-b)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--epcot-accent-c)' }} />
           </linearGradient>
-          <radialGradient id="epcot-emblem-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ec4899" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
+          <radialGradient id="hub-glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" style={{ stopColor: 'var(--epcot-accent-c)', stopOpacity: 0.3 }} />
+            <stop offset="100%" style={{ stopColor: 'var(--epcot-accent-a)', stopOpacity: 0 }} />
           </radialGradient>
         </defs>
 
-        <circle cx="32" cy="32" r="30" fill="url(#epcot-emblem-glow)" />
+        <circle cx={HUB_CENTER} cy={HUB_CENTER} r="30" fill="url(#hub-glow)" />
+        <circle
+          cx={HUB_CENTER}
+          cy={HUB_CENTER}
+          r="27"
+          fill="none"
+          stroke="url(#hub-grad)"
+          strokeWidth="0.9"
+          opacity="0.55"
+        />
 
-        {/* 5 pentagon-arranged interlocking EPCOT rings */}
-        <g fill="none" stroke="url(#epcot-emblem-grad)" strokeWidth="2.1">
-          <circle cx="32.0" cy="19.5" r="12.2" />
-          <circle cx="43.89" cy="28.14" r="12.2" />
-          <circle cx="39.35" cy="42.11" r="12.2" />
-          <circle cx="24.65" cy="42.11" r="12.2" />
-          <circle cx="20.11" cy="28.14" r="12.2" />
+        {/* Spokes and pavilion nodes (rotate while loading) */}
+        <g className={isLoading ? 'epcot-hub-spin' : undefined}>
+          {HUB_PAVILIONS.map((p) => (
+            <line
+              key={`spoke-${p.index}`}
+              x1={p.inner.x}
+              y1={p.inner.y}
+              x2={p.outer.x}
+              y2={p.outer.y}
+              stroke="url(#hub-grad)"
+              strokeWidth="1.1"
+              strokeLinecap="round"
+            />
+          ))}
+          {HUB_PAVILIONS.map((p) => (
+            <circle
+              key={`node-${p.index}`}
+              cx={p.node.x}
+              cy={p.node.y}
+              r="2.4"
+              style={{
+                fill: `var(--epcot-accent-${HUB_NODE_ACCENTS[p.index % HUB_NODE_ACCENTS.length]})`,
+              }}
+            />
+          ))}
         </g>
 
-        {/* Central smoked slate globe + crosshairs */}
-        <circle cx="32" cy="32" r="8.5" fill="rgba(15, 23, 42, 0.88)" />
-        <circle cx="32" cy="32" r="8.5" fill="none" stroke="url(#epcot-emblem-grad)" strokeWidth="1.5" />
-        <line x1="23.5" y1="32" x2="40.5" y2="32" stroke="url(#epcot-emblem-grad)" strokeWidth="0.95" />
-        <line x1="32" y1="23.5" x2="32" y2="40.5" stroke="url(#epcot-emblem-grad)" strokeWidth="0.95" />
+        {/* Core: a globe, nodding to Spaceship Earth at Future World's entrance */}
+        <circle cx={HUB_CENTER} cy={HUB_CENTER} r="9" fill="rgba(15, 23, 42, 0.9)" />
+        <circle
+          cx={HUB_CENTER}
+          cy={HUB_CENTER}
+          r="9"
+          fill="none"
+          stroke="url(#hub-grad)"
+          strokeWidth="1.5"
+        />
+        <ellipse
+          cx={HUB_CENTER}
+          cy={HUB_CENTER}
+          rx="4"
+          ry="9"
+          fill="none"
+          stroke="url(#hub-grad)"
+          strokeWidth="0.8"
+        />
+        <line x1="23" y1="32" x2="41" y2="32" stroke="url(#hub-grad)" strokeWidth="0.8" />
       </svg>
     </div>
   );
@@ -215,7 +268,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
 
     return (
       <div className="h-[66px] shrink-0 flex items-center gap-3 px-4">
-        <EpcotFiveRingEmblem isLoading={isLoading} />
+        <CommuniCoreHubEmblem isLoading={isLoading} />
 
         {badge ? (
           <span
@@ -239,9 +292,12 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
         />
 
         <div className="shrink-0 flex items-center gap-2 text-[11px] text-epcot-muted">
-          <span className="epcot-title text-[10px] bg-gradient-to-r from-epcot-cyan via-epcot-violet to-epcot-pink bg-clip-text text-transparent">
-            CORE
-          </span>
+          {query.length === 0 ? (
+            <span className="epcot-title text-[10px] select-none" aria-label="Communicore">
+              <span className="text-epcot-muted">COMMUNI</span>
+              <span className="epcot-wordmark-core">CORE</span>
+            </span>
+          ) : null}
           {onToggleSettings ? (
             <button
               type="button"
