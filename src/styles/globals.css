@@ -326,11 +326,32 @@
   }
 }
 
+/* Engaged state: empty prompt keeps full glass; typing or opening any pane adds a scrim
+   that makes the panel more solid for readability. Registered so it can animate. */
+@property --epcot-scrim {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.communicore-shell {
+  --epcot-scrim: 0;
+  transition: --epcot-scrim 180ms ease;
+}
+
+.communicore-shell[data-engaged='true'] {
+  --epcot-scrim: 0.55;
+}
+
 /* EPCOT Center Illuminated Glass shell */
 .communicore-shell {
   position: relative;
   border-radius: 16px;
   background:
+    linear-gradient(
+      rgba(10, 13, 24, var(--epcot-scrim)),
+      rgba(10, 13, 24, var(--epcot-scrim))
+    ),
     radial-gradient(
       64% 48% at 50% 0%,
       var(--epcot-glow-a) 0%,

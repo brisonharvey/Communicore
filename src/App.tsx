@@ -1303,6 +1303,14 @@ function App() {
         ref={shellRef}
         data-theme={config.theme}
         data-monorail-stripe={config.monorailStripe}
+        data-engaged={
+          hasQuery ||
+          settingsOpen ||
+          gemini.open ||
+          trackerPane !== null ||
+          pendingConfirm !== null ||
+          showTodoistTokenBar
+        }
         className="communicore-shell w-full rounded-2xl overflow-hidden flex flex-col max-h-[512px]"
       >
         <EpcotBackdrop />
