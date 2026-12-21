@@ -1,0 +1,459 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --epcot-bg-top: rgba(34, 46, 68, 0.72);
+  --epcot-bg-mid: rgba(18, 25, 42, 0.80);
+  --epcot-bg-bot: rgba(12, 14, 26, 0.88);
+  --epcot-glow-a: rgba(244, 114, 182, 0.11);
+  --epcot-glow-b: rgba(192, 132, 252, 0.07);
+  --epcot-shadow-accent: rgba(192, 132, 252, 0.10);
+  --epcot-rim: linear-gradient(
+    180deg,
+    rgba(186, 230, 253, 0.48) 0%,
+    rgba(216, 180, 254, 0.34) 45%,
+    rgba(244, 114, 182, 0.40) 78%,
+    rgba(251, 113, 133, 0.46) 100%
+  );
+  --epcot-crown: linear-gradient(
+    90deg,
+    rgba(125, 211, 252, 0) 0%,
+    rgba(125, 211, 252, 0.88) 20%,
+    rgba(192, 132, 252, 0.94) 38%,
+    rgba(244, 114, 182, 0.98) 50%,
+    rgba(192, 132, 252, 0.94) 62%,
+    rgba(125, 211, 252, 0.88) 80%,
+    rgba(125, 211, 252, 0) 100%
+  );
+  --epcot-crown-shadow: 0 0 10px rgba(236, 72, 153, 0.45), 0 0 18px rgba(125, 211, 252, 0.28);
+  --epcot-divider-bg: linear-gradient(
+    90deg,
+    rgba(125, 211, 252, 0.36) 0%,
+    rgba(192, 132, 252, 0.34) 50%,
+    rgba(244, 114, 182, 0.40) 100%
+  );
+  --epcot-bar-bg: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.20) 0%,
+    rgba(192, 132, 252, 0.12) 55%,
+    rgba(244, 114, 182, 0.13) 100%
+  );
+  --epcot-bar-border: rgba(216, 180, 254, 0.24);
+  --epcot-row-bg: linear-gradient(
+    90deg,
+    rgba(125, 211, 252, 0.13) 0%,
+    rgba(192, 132, 252, 0.11) 52%,
+    rgba(244, 114, 182, 0.10) 100%
+  );
+  --epcot-row-ring: rgba(216, 180, 254, 0.26);
+  --epcot-rail: linear-gradient(180deg, #7dd3fc 0%, #c084fc 42%, #ec4899 76%, #fb7185 100%);
+  --epcot-rail-shadow: 0 0 8px rgba(236, 72, 153, 0.55), 0 0 12px rgba(125, 211, 252, 0.45);
+  --epcot-dot: #4ade80;
+  --epcot-dot-glow: rgba(52, 211, 153, 0.85);
+}
+
+/* Theme Preset: EPCOT '82 Retro (Future World rainbow pavilion stripe) */
+.communicore-shell[data-theme='epcot82'] {
+  --epcot-bg-top: rgba(34, 30, 44, 0.80);
+  --epcot-bg-mid: rgba(20, 22, 34, 0.86);
+  --epcot-bg-bot: rgba(14, 14, 24, 0.92);
+  --epcot-glow-a: rgba(249, 115, 22, 0.13);
+  --epcot-glow-b: rgba(245, 158, 11, 0.08);
+  --epcot-shadow-accent: rgba(249, 115, 22, 0.12);
+  --epcot-rim: linear-gradient(
+    180deg,
+    rgba(251, 191, 36, 0.52) 0%,
+    rgba(249, 115, 22, 0.46) 35%,
+    rgba(236, 72, 153, 0.44) 70%,
+    rgba(20, 184, 166, 0.50) 100%
+  );
+  --epcot-crown: linear-gradient(
+    90deg,
+    rgba(20, 184, 166, 0) 0%,
+    #14b8a6 18%,
+    #f59e0b 38%,
+    #f97316 54%,
+    #ec4899 74%,
+    #8b5cf6 88%,
+    rgba(139, 92, 246, 0) 100%
+  );
+  --epcot-crown-shadow: 0 0 12px rgba(249, 115, 22, 0.50), 0 0 18px rgba(245, 158, 11, 0.28);
+  --epcot-divider-bg: linear-gradient(
+    90deg,
+    rgba(20, 184, 166, 0.42) 0%,
+    rgba(245, 158, 11, 0.42) 36%,
+    rgba(249, 115, 22, 0.44) 68%,
+    rgba(236, 72, 153, 0.44) 100%
+  );
+  --epcot-bar-bg: linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0.14) 0%,
+    rgba(249, 115, 22, 0.12) 50%,
+    rgba(20, 184, 166, 0.12) 100%
+  );
+  --epcot-bar-border: rgba(251, 191, 36, 0.28);
+  --epcot-row-bg: linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0.14) 0%,
+    rgba(249, 115, 22, 0.11) 52%,
+    rgba(236, 72, 153, 0.09) 100%
+  );
+  --epcot-row-ring: rgba(251, 191, 36, 0.30);
+  --epcot-rail: linear-gradient(180deg, #14b8a6 0%, #f59e0b 35%, #f97316 68%, #ec4899 100%);
+  --epcot-rail-shadow: 0 0 8px rgba(249, 115, 22, 0.60), 0 0 12px rgba(245, 158, 11, 0.40);
+}
+
+/* Theme Preset: Monorail (Sleek Aerospace Silver + Selectable Monorail Stripe) */
+.communicore-shell[data-theme='monorail'] {
+  --monorail-stripe: #fb7185;
+  --monorail-stripe-soft: rgba(251, 113, 133, 0.15);
+  --monorail-stripe-mid: rgba(251, 113, 133, 0.46);
+  --epcot-bg-top: rgba(58, 66, 78, 0.78);
+  --epcot-bg-mid: rgba(34, 40, 50, 0.86);
+  --epcot-bg-bot: rgba(20, 24, 32, 0.92);
+  --epcot-glow-a: var(--monorail-stripe-soft);
+  --epcot-glow-b: rgba(226, 232, 240, 0.07);
+  --epcot-shadow-accent: var(--monorail-stripe-soft);
+  --epcot-rim: linear-gradient(
+    180deg,
+    rgba(241, 245, 249, 0.56) 0%,
+    var(--monorail-stripe-mid) 50%,
+    rgba(148, 163, 184, 0.42) 100%
+  );
+  --epcot-crown: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--monorail-stripe) 14%,
+    var(--monorail-stripe) 86%,
+    transparent 100%
+  );
+  --epcot-crown-shadow: 0 0 12px var(--monorail-stripe-mid);
+  --epcot-divider-bg: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0.30) 0%,
+    var(--monorail-stripe-mid) 50%,
+    rgba(226, 232, 240, 0.30) 100%
+  );
+  --epcot-bar-bg: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0.16) 0%,
+    var(--monorail-stripe-soft) 100%
+  );
+  --epcot-bar-border: rgba(226, 232, 240, 0.28);
+  --epcot-row-bg: linear-gradient(
+    90deg,
+    var(--monorail-stripe-soft) 0%,
+    rgba(226, 232, 240, 0.09) 100%
+  );
+  --epcot-row-ring: var(--monorail-stripe-mid);
+  --epcot-rail: linear-gradient(180deg, var(--monorail-stripe) 0%, #f1f5f9 100%);
+  --epcot-rail-shadow: 0 0 10px var(--monorail-stripe-mid);
+}
+
+.communicore-shell[data-theme='monorail'][data-monorail-stripe='lime'] {
+  --monorail-stripe: #a3e635;
+  --monorail-stripe-soft: rgba(163, 230, 53, 0.14);
+  --monorail-stripe-mid: rgba(163, 230, 53, 0.48);
+}
+
+.communicore-shell[data-theme='monorail'][data-monorail-stripe='teal'] {
+  --monorail-stripe: #2dd4bf;
+  --monorail-stripe-soft: rgba(45, 212, 191, 0.14);
+  --monorail-stripe-mid: rgba(45, 212, 191, 0.48);
+}
+
+.communicore-shell[data-theme='monorail'][data-monorail-stripe='gold'] {
+  --monorail-stripe: #facc15;
+  --monorail-stripe-soft: rgba(250, 204, 21, 0.14);
+  --monorail-stripe-mid: rgba(250, 204, 21, 0.48);
+}
+
+.communicore-shell[data-theme='monorail'][data-monorail-stripe='blue'] {
+  --monorail-stripe: #38bdf8;
+  --monorail-stripe-soft: rgba(56, 189, 248, 0.14);
+  --monorail-stripe-mid: rgba(56, 189, 248, 0.48);
+}
+
+/* Theme Preset: TRON / Tomorrowland Grid */
+.communicore-shell[data-theme='tron_grid'] {
+  --epcot-bg-top: rgba(6, 20, 34, 0.84);
+  --epcot-bg-mid: rgba(4, 12, 22, 0.90);
+  --epcot-bg-bot: rgba(2, 7, 14, 0.95);
+  --epcot-glow-a: rgba(34, 211, 238, 0.14);
+  --epcot-glow-b: rgba(56, 189, 248, 0.08);
+  --epcot-shadow-accent: rgba(34, 211, 238, 0.16);
+  --epcot-rim: linear-gradient(
+    180deg,
+    rgba(34, 211, 238, 0.68) 0%,
+    rgba(56, 189, 248, 0.36) 50%,
+    rgba(14, 165, 233, 0.56) 100%
+  );
+  --epcot-crown: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(34, 211, 238, 0.95) 20%,
+    #e0f2fe 50%,
+    rgba(34, 211, 238, 0.95) 80%,
+    transparent 100%
+  );
+  --epcot-crown-shadow: 0 0 14px rgba(34, 211, 238, 0.72), 0 0 24px rgba(56, 189, 248, 0.35);
+  --epcot-divider-bg: linear-gradient(
+    90deg,
+    rgba(34, 211, 238, 0.18) 0%,
+    rgba(34, 211, 238, 0.58) 50%,
+    rgba(34, 211, 238, 0.18) 100%
+  );
+  --epcot-bar-bg: linear-gradient(
+    90deg,
+    rgba(34, 211, 238, 0.14) 0%,
+    rgba(14, 165, 233, 0.09) 100%
+  );
+  --epcot-bar-border: rgba(34, 211, 238, 0.35);
+  --epcot-row-bg: linear-gradient(
+    90deg,
+    rgba(34, 211, 238, 0.16) 0%,
+    rgba(14, 165, 233, 0.08) 100%
+  );
+  --epcot-row-ring: rgba(34, 211, 238, 0.42);
+  --epcot-rail: linear-gradient(180deg, #e0f2fe 0%, #22d3ee 50%, #0284c7 100%);
+  --epcot-rail-shadow: 0 0 10px rgba(34, 211, 238, 0.85);
+  --epcot-dot: #22d3ee;
+  --epcot-dot-glow: rgba(34, 211, 238, 0.90);
+}
+
+/* Theme Preset: Haunted Mansion (Royal Plum & Spectral Emerald) */
+.communicore-shell[data-theme='haunted_mansion'] {
+  --epcot-bg-top: rgba(38, 20, 56, 0.82);
+  --epcot-bg-mid: rgba(22, 13, 36, 0.88);
+  --epcot-bg-bot: rgba(12, 8, 22, 0.94);
+  --epcot-glow-a: rgba(52, 211, 153, 0.12);
+  --epcot-glow-b: rgba(168, 85, 247, 0.11);
+  --epcot-shadow-accent: rgba(52, 211, 153, 0.12);
+  --epcot-rim: linear-gradient(
+    180deg,
+    rgba(52, 211, 153, 0.48) 0%,
+    rgba(168, 85, 247, 0.44) 55%,
+    rgba(45, 212, 191, 0.46) 100%
+  );
+  --epcot-crown: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(168, 85, 247, 0.92) 24%,
+    rgba(52, 211, 153, 0.98) 50%,
+    rgba(168, 85, 247, 0.92) 76%,
+    transparent 100%
+  );
+  --epcot-crown-shadow: 0 0 14px rgba(52, 211, 153, 0.55), 0 0 20px rgba(168, 85, 247, 0.40);
+  --epcot-divider-bg: linear-gradient(
+    90deg,
+    rgba(168, 85, 247, 0.42) 0%,
+    rgba(52, 211, 153, 0.44) 50%,
+    rgba(168, 85, 247, 0.42) 100%
+  );
+  --epcot-bar-bg: linear-gradient(
+    90deg,
+    rgba(168, 85, 247, 0.18) 0%,
+    rgba(52, 211, 153, 0.12) 100%
+  );
+  --epcot-bar-border: rgba(52, 211, 153, 0.28);
+  --epcot-row-bg: linear-gradient(
+    90deg,
+    rgba(52, 211, 153, 0.13) 0%,
+    rgba(168, 85, 247, 0.14) 100%
+  );
+  --epcot-row-ring: rgba(52, 211, 153, 0.34);
+  --epcot-rail: linear-gradient(180deg, #34d399 0%, #2dd4bf 45%, #a855f7 100%);
+  --epcot-rail-shadow: 0 0 10px rgba(52, 211, 153, 0.70);
+  --epcot-dot: #34d399;
+  --epcot-dot-glow: rgba(52, 211, 153, 0.92);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+    font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+  }
+}
+
+/* EPCOT Center Illuminated Glass shell */
+.communicore-shell {
+  position: relative;
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      64% 48% at 50% 0%,
+      var(--epcot-glow-a) 0%,
+      var(--epcot-glow-b) 48%,
+      transparent 78%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(248, 250, 252, 0.11) 0%,
+      rgba(148, 163, 184, 0.03) 56px,
+      rgba(15, 23, 42, 0) 140px
+    ),
+    linear-gradient(
+      135deg,
+      var(--epcot-bg-top) 0%,
+      var(--epcot-bg-mid) 50%,
+      var(--epcot-bg-bot) 100%
+    );
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  box-shadow:
+    0 24px 64px rgba(6, 9, 18, 0.68),
+    0 6px 20px rgba(12, 14, 26, 0.45),
+    0 0 28px var(--epcot-shadow-accent),
+    inset 0 1px 0 rgba(240, 249, 255, 0.22);
+}
+
+/* Crisp 1.3px outer frosted glass bevel rim */
+.communicore-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  padding: 1.3px;
+  pointer-events: none;
+  z-index: 30;
+  background: var(--epcot-rim);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* Luminous top crown light-pipe */
+.communicore-shell::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 36px;
+  right: 36px;
+  height: 2px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 31;
+  background: var(--epcot-crown);
+  box-shadow: var(--epcot-crown-shadow);
+}
+
+/* Masthead horizontal divider */
+.epcot-divider {
+  height: 1px;
+  width: 100%;
+  background: var(--epcot-divider-bg);
+}
+
+/* Frosted section header bar */
+.epcot-section-bar {
+  border-radius: 7px;
+  background: var(--epcot-bar-bg);
+  border: 1px solid var(--epcot-bar-border);
+  box-shadow: inset 0 1px 0 rgba(240, 249, 255, 0.08);
+}
+
+/* Wide-tracked Montserrat EPCOT section typography */
+.epcot-title {
+  font-family: 'Montserrat', 'Outfit', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+/* Selected result row with glass elevation */
+.epcot-row-selected {
+  background: var(--epcot-row-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--epcot-row-ring),
+    inset 0 1px 0 rgba(240, 249, 255, 0.10),
+    0 4px 14px rgba(8, 11, 22, 0.28);
+}
+
+/* Vertical glowing light-pipe on the selected row */
+.epcot-selection-rail {
+  background: var(--epcot-rail);
+  box-shadow: var(--epcot-rail-shadow);
+}
+
+/* Glowing status beacon dot */
+.epcot-status-dot {
+  background: var(--epcot-dot);
+  box-shadow:
+    0 0 8px var(--epcot-dot-glow),
+    0 0 3px var(--epcot-dot);
+}
+
+/* Etched frosted glass keycaps */
+.keycap {
+  background: linear-gradient(
+    180deg,
+    rgba(148, 163, 184, 0.20) 0%,
+    rgba(30, 41, 59, 0.42) 100%
+  );
+  border: 1px solid rgba(186, 230, 253, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(248, 250, 252, 0.14),
+    0 1px 2px rgba(6, 9, 18, 0.45);
+}
+
+/* Smoked footer bar */
+.epcot-footer {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.42) 0%,
+    rgba(10, 13, 24, 0.68) 100%
+  );
+}
+
+/* Subtle entrance animation */
+@keyframes epcot-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.epcot-enter {
+  animation: epcot-fade-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .epcot-enter {
+    animation: none;
+  }
+}
+
+/* Custom dark glass scrollbar */
+.communicore-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.communicore-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.communicore-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 9999px;
+}
+
+.communicore-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(192, 132, 252, 0.48);
+}

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Communicore",
+  "mainBinaryName": "communicore",
+  "version": "0.5.0",
+  "identifier": "io.communicore.launcher",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Communicore",
+        "width": 680,
+        "height": 76,
+        "minWidth": 680,
+        "maxWidth": 680,
+        "minHeight": 68,
+        "maxHeight": 520,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "center": true,
+        "visible": false,
+        "focus": true,
+        "shadow": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb"],
+    "category": "Utility",
+    "shortDescription": "Fast, keyboard-first Wayland desktop command palette for Zorin OS",
+    "longDescription": "Communicore unifies zero-latency local search (apps, files, math, whitelisted Linux system controls), GNOME Keyring-backed Gemini streaming & intent routing, and modular Todoist and Spotify plugins.",
+    "publisher": "Communicore",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "priority": "optional",
+        "depends": [
+          "libayatana-appindicator3-1",
+          "librsvg2-2",
+          "gnome-keyring",
+          "xdg-utils"
+        ],
+        "recommends": [
+          "fd-find",
+          "wl-clipboard",
+          "playerctl",
+          "wireplumber",
+          "network-manager",
+          "bluez",
+          "nautilus"
+        ],
+        "files": {
+          "/usr/lib/systemd/user/communicore.service": "../communicore.service"
+        }
+      }
+    }
+  }
+}

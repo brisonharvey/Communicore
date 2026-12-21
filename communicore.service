@@ -1,0 +1,30 @@
+# Communicore systemd user service template (Zorin OS / GNOME Wayland)
+#
+# Manual installation (if not installed via the .deb package):
+#   mkdir -p ~/.config/systemd/user
+#   cp communicore.service ~/.config/systemd/user/communicore.service
+#
+# Enable & start the resident daemon:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now communicore.service
+#
+# Bind a GNOME Wayland custom keyboard shortcut (e.g., Super+Space):
+#   Settings -> Keyboard -> View and Customize Shortcuts -> Custom Shortcuts
+#   Name:    Toggle Communicore
+#   Command: /usr/bin/communicore --toggle
+
+[Unit]
+Description=Communicore Desktop Command Palette
+Documentation=https://github.com/brison/Communicore
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/communicore --hidden
+Restart=on-failure
+RestartSec=2
+Environment=GDK_BACKEND=wayland,x11
+
+[Install]
+WantedBy=graphical-session.target
