@@ -7,6 +7,7 @@ import { ActionBar } from './components/ActionBar';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { EMOJI_GRID_COLUMNS, EmojiGrid } from './components/EmojiGrid';
 import { EpcotBackdrop } from './components/EpcotBackdrop';
+import { FileActionsPane, type FilePaneState } from './components/FileActionsPane';
 import { GeminiPreviewPane } from './components/GeminiPreviewPane';
 import { ResultList } from './components/ResultList';
 import { SearchBar } from './components/SearchBar';
@@ -20,6 +21,7 @@ import {
   type DictionaryDetail,
   type DisneyParkDetail,
   type ExecuteOutcome,
+  type FilePreviewData,
   type FlightDetail,
   type GeminiActionNotice,
   type GeminiStreamEvent,
@@ -81,6 +83,9 @@ function App() {
   const [hasTodoistToken, setHasTodoistToken] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [trackerPane, setTrackerPane] = useState<TrackerPaneData | null>(null);
+  const [filePane, setFilePane] = useState<FilePaneState | null>(null);
+  const [stagedFiles, setStagedFiles] = useState<string[]>([]);
+  const [pendingBatchTrash, setPendingBatchTrash] = useState<string[] | null>(null);
   const [config, setConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
   const [secretStatuses, setSecretStatuses] = useState<SecretStatuses>({
     gemini: false,
@@ -101,6 +106,9 @@ function App() {
   const activeGeminiReqIdRef = useRef<number | null>(null);
   const geminiSessionActiveRef = useRef(false);
   const trackerReqIdRef = useRef(0);
+  const previewReqIdRef = useRef(0);
+  const queryHistoryRef = useRef<string[]>([]);
+  const historyIdxRef = useRef(-1);
   const autoHideTimerRef = useRef<number | null>(null);
   const blurSuppressedRef = useRef(false);
   const lastHeightRef = useRef(MIN_WINDOW_HEIGHT);
@@ -114,16 +122,33 @@ function App() {
   }, []);
 
   const items = useMemo(() => {
+    const trimmed = query.trim();
     if (route !== 'general') {
       return localItems;
     }
-    if (fileItems.length === 0) {
-      return localItems;
+    const merged = fileItems.length === 0 ? localItems : [...localItems, ...fileItems];
+    if (fileItems.length > 0) {
+      merged.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
     }
-    const merged = [...localItems, ...fileItems];
-    merged.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-    return merged.slice(0, 24);
-  }, [localItems, fileItems, route]);
+    const sliced = merged.slice(0, 24);
+    if (sliced.length === 0 && !isSearchingFiles && trimmed.length > 0 && config.fallbackSearches.length > 0) {
+      const encoded = encodeURIComponent(trimmed);
+      return config.fallbackSearches.map((fb, idx) => {
+        const url = fb.urlTemplate.includes('{query}')
+          ? fb.urlTemplate.replace('{query}', encoded)
+          : `${fb.urlTemplate}${encoded}`;
+        return {
+          id: `${fb.id}:${trimmed}`,
+          category: 'bang' as const,
+          title: `${fb.name} for "${trimmed}"`,
+          subtitle: `Fallback web search · ↵ Open in browser`,
+          score: 500 - idx,
+          action: { type: 'open_url' as const, payload: url },
+        };
+      });
+    }
+    return sliced;
+  }, [config.fallbackSearches, fileItems, isSearchingFiles, localItems, query, route]);
 
   const selectedItem = items[selectedIndex] ?? null;
   const hasQuery = query.trim().length > 0;
@@ -205,12 +230,38 @@ function App() {
     setTrackerPane(null);
   }, []);
 
+  const closeFilePane = useCallback(() => {
+    previewReqIdRef.current += 1;
+    setFilePane(null);
+  }, []);
+
+  const openFilePreview = useCallback((path: string) => {
+    const reqId = ++previewReqIdRef.current;
+    setFilePane({ mode: 'preview', path, loading: true });
+    void invoke<FilePreviewData>('preview_file_path', { path })
+      .then((data) => {
+        if (reqId !== previewReqIdRef.current) return;
+        setFilePane({ mode: 'preview', path, loading: false, data });
+      })
+      .catch((err) => {
+        if (reqId !== previewReqIdRef.current) return;
+        setFilePane({
+          mode: 'preview',
+          path,
+          loading: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }, []);
+
   const hideWindow = useCallback(async () => {
     clearAutoHideTimer();
     setPendingConfirm(null);
+    setPendingBatchTrash(null);
     setShowTodoistTokenBar(false);
     setSettingsOpen(false);
     closeTrackerPane();
+    closeFilePane();
     void cancelGeminiStream();
     try {
       await invoke('hide_window');
@@ -221,7 +272,7 @@ function App() {
         // Ignore outside Tauri runtime
       }
     }
-  }, [cancelGeminiStream, clearAutoHideTimer, closeTrackerPane]);
+  }, [cancelGeminiStream, clearAutoHideTimer, closeFilePane, closeTrackerPane]);
 
   const focusInput = useCallback((selectAll = true) => {
     lastShownAtRef.current = Date.now();
@@ -307,20 +358,49 @@ function App() {
   );
 
   const captureSystemClipboard = useCallback(() => {
-    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') return;
-    void navigator.clipboard
-      .readText()
-      .then((text) => {
-        if (!text || !text.trim()) return;
-        return invoke<boolean>('capture_clipboard_text', { text }).then((recorded) => {
-          if (recorded) {
-            setRefreshTick((tick) => tick + 1);
-          }
+    if (!navigator.clipboard) return;
+    if (typeof navigator.clipboard.readText === 'function') {
+      void navigator.clipboard
+        .readText()
+        .then((text) => {
+          if (!text || !text.trim()) return;
+          return invoke<boolean>('capture_clipboard_text', { text }).then((recorded) => {
+            if (recorded) {
+              setRefreshTick((tick) => tick + 1);
+            }
+          });
+        })
+        .catch(() => {
+          // Ignore clipboard permission denials or non-text clipboards
         });
-      })
-      .catch(() => {
-        // Ignore clipboard permission denials or empty non-text clipboards
-      });
+    }
+    // Best-effort image clipboard capture on Wayland (zero wl-paste polling)
+    if (typeof navigator.clipboard.read === 'function') {
+      void navigator.clipboard
+        .read()
+        .then(async (clipItems) => {
+          for (const ci of clipItems) {
+            if (ci.types.includes('image/png')) {
+              const blob = await ci.getType('image/png');
+              if (blob.size === 0 || blob.size > 1_400_000) return;
+              const dataUri = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result ?? ''));
+                reader.onerror = () => reject(new Error('read failed'));
+                reader.readAsDataURL(blob);
+              });
+              if (dataUri.startsWith('data:image/png;base64,')) {
+                const recorded = await invoke<boolean>('capture_clipboard_image', { dataUri });
+                if (recorded) setRefreshTick((tick) => tick + 1);
+              }
+              return;
+            }
+          }
+        })
+        .catch(() => {
+          // WebKitGTK may restrict clipboard.read(); stay text-only cleanly
+        });
+    }
   }, []);
 
   const copyText = useCallback(
@@ -366,15 +446,43 @@ function App() {
     [config.clipboard.enabled, showStatus]
   );
 
+  const recordQueryHistory = useCallback((raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const lower = clean.toLowerCase();
+    // Skip Bitwarden / password-like queries from query history
+    if (lower.startsWith('bw ') || lower === 'bw' || lower.startsWith('pass')) return;
+    const list = queryHistoryRef.current.filter((q) => q !== clean);
+    list.unshift(clean);
+    queryHistoryRef.current = list.slice(0, 30);
+    historyIdxRef.current = -1;
+  }, []);
+
   const executeItem = useCallback(
     async (item: LauncherItem, forceReveal = false, confirmed = false) => {
+      if (query.trim()) {
+        recordQueryHistory(query);
+      }
       const effectiveItem: LauncherItem =
         forceReveal && item.category === 'file'
           ? {
               ...item,
               action: { type: 'reveal_path', payload: item.action.payload },
             }
-          : item;
+          : forceReveal &&
+              item.category === 'system' &&
+              item.action.payload.startsWith('system:quit:')
+            ? {
+                ...item,
+                title: item.title.replace(/^Quit /, 'Force Quit '),
+                subtitle: 'Send SIGKILL immediately (requires confirmation)',
+                requiresConfirm: true,
+                action: {
+                  type: 'execute',
+                  payload: item.action.payload.replace('system:quit:', 'system:forcequit:'),
+                },
+              }
+            : item;
 
       if (effectiveItem.requiresConfirm && !confirmed) {
         setPendingConfirm(effectiveItem);
@@ -383,13 +491,21 @@ function App() {
 
       try {
         if (effectiveItem.action.type === 'copy') {
-          const payloadToCopy =
-            forceReveal && effectiveItem.category === 'currency'
-              ? effectiveItem.action.payload.replace(/[^0-9.-]/g, '')
-              : effectiveItem.action.payload;
-          await copyText(payloadToCopy, `Copied ${payloadToCopy}`);
-          if (effectiveItem.category === 'emoji') {
-            void invoke('record_emoji_use', { glyph: payloadToCopy });
+          if (
+            effectiveItem.category === 'clipboard' &&
+            effectiveItem.action.payload.startsWith('data:image/png;base64,')
+          ) {
+            await invoke('copy_image_to_clipboard', { dataUri: effectiveItem.action.payload });
+            showStatus('Copied image to clipboard', 1800);
+          } else {
+            const payloadToCopy =
+              forceReveal && effectiveItem.category === 'currency'
+                ? effectiveItem.action.payload.replace(/[^0-9.-]/g, '')
+                : effectiveItem.action.payload;
+            await copyText(payloadToCopy, `Copied ${payloadToCopy}`);
+            if (effectiveItem.category === 'emoji') {
+              void invoke('record_emoji_use', { glyph: payloadToCopy });
+            }
           }
           clearAutoHideTimer();
           autoHideTimerRef.current = window.setTimeout(() => {
@@ -628,6 +744,8 @@ function App() {
       closeTrackerPane,
       copyText,
       hideWindow,
+      query,
+      recordQueryHistory,
       refreshSecretStatuses,
       refreshTodoistTokenStatus,
       showStatus,
@@ -706,10 +824,19 @@ function App() {
           try {
             const foundFiles = await invoke<LauncherItem[]>('search_files', { query: trimmed });
             if (fileReqId !== fileReqIdRef.current) return;
-            setFileItems(foundFiles);
-          } catch {
+            if (response.route === 'prefix') {
+              setLocalItems(foundFiles);
+            } else {
+              setFileItems(foundFiles);
+            }
+          } catch (err) {
             if (fileReqId !== fileReqIdRef.current) return;
-            setFileItems([]);
+            if (response.route === 'prefix') {
+              const msg = err instanceof Error ? err.message : String(err);
+              showStatus(msg, 2800);
+            } else {
+              setFileItems([]);
+            }
           } finally {
             if (fileReqId === fileReqIdRef.current) {
               setIsSearchingFiles(false);
@@ -766,9 +893,12 @@ function App() {
     gemini.open,
     gemini.markdown.length,
     pendingConfirm,
+    pendingBatchTrash,
     showTodoistTokenBar,
     settingsOpen,
     trackerPane,
+    filePane,
+    stagedFiles.length,
     homeStrip,
     config.showZeroQueryHome,
   ]);
@@ -991,6 +1121,11 @@ function App() {
 
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (filePane) {
+          closeFilePane();
+          focusInput(false);
+          return;
+        }
         if (trackerPane) {
           closeTrackerPane();
           focusInput(false);
@@ -1020,7 +1155,7 @@ function App() {
         return;
       }
 
-      if (trackerPane || settingsOpen || showTodoistTokenBar) {
+      if (filePane || trackerPane || settingsOpen || showTodoistTokenBar) {
         return;
       }
 
@@ -1080,6 +1215,51 @@ function App() {
         if (quickItem) {
           event.preventDefault();
           void executeItem(quickItem, false, false);
+          return;
+        }
+      }
+
+      // Query history recall with ArrowUp / ArrowDown when search input is empty or cycling
+      if (
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+        (!query.trim() || historyIdxRef.current >= 0) &&
+        items.length === 0 &&
+        queryHistoryRef.current.length > 0
+      ) {
+        event.preventDefault();
+        const hist = queryHistoryRef.current;
+        if (event.key === 'ArrowUp') {
+          const next = Math.min(hist.length - 1, historyIdxRef.current + 1);
+          historyIdxRef.current = next;
+          setQuery(hist[next] ?? '');
+          focusInput(false);
+        } else {
+          const next = historyIdxRef.current - 1;
+          historyIdxRef.current = next;
+          setQuery(next >= 0 ? (hist[next] ?? '') : '');
+          focusInput(false);
+        }
+        return;
+      }
+
+      // Directory browser Backspace on trailing `/` pops up one folder
+      if (
+        event.key === 'Backspace' &&
+        event.target === inputRef.current &&
+        (query.startsWith('/') || query.startsWith('~/')) &&
+        query.endsWith('/') &&
+        query.length > 2
+      ) {
+        const input = inputRef.current;
+        if (input && input.selectionStart === query.length && input.selectionEnd === query.length) {
+          event.preventDefault();
+          const withoutSlash = query.slice(0, -1);
+          const lastSlash = withoutSlash.lastIndexOf('/');
+          if (lastSlash >= 0) {
+            setQuery(withoutSlash.slice(0, lastSlash + 1));
+          } else {
+            setQuery('');
+          }
           return;
         }
       }
@@ -1153,6 +1333,18 @@ function App() {
             });
           return;
         }
+        if (matchesHotkey(event, config.hotkeys.mergeClipboard)) {
+          event.preventDefault();
+          void invoke<string>('merge_clipboard_item', { id: selectedItem.id })
+            .then(() => {
+              showStatus('Merged with latest clipboard entry & copied', 1800);
+              setRefreshTick((tick) => tick + 1);
+            })
+            .catch((err) => {
+              showStatus(err instanceof Error ? err.message : String(err), 2400);
+            });
+          return;
+        }
         if (matchesHotkey(event, config.hotkeys.deleteItem)) {
           event.preventDefault();
           void invoke('delete_clipboard_item', { id: selectedItem.id })
@@ -1165,6 +1357,23 @@ function App() {
             });
           return;
         }
+      }
+
+      // File Browser: Tab on a folder drills into that folder instead of asking Gemini
+      if (
+        event.key === 'Tab' &&
+        selectedItem &&
+        selectedItem.category === 'file' &&
+        selectedItem.icon === 'dir' &&
+        selectedItem.action.type === 'open_path'
+      ) {
+        event.preventDefault();
+        const nextPath = selectedItem.action.payload.endsWith('/')
+          ? selectedItem.action.payload
+          : `${selectedItem.action.payload}/`;
+        setQuery(nextPath);
+        focusInput(false);
+        return;
       }
 
       if (matchesHotkey(event, config.hotkeys.askGemini)) {
@@ -1234,6 +1443,40 @@ function App() {
       if (
         selectedItem &&
         selectedItem.category === 'file' &&
+        selectedItem.action.type === 'open_path'
+      ) {
+        if (matchesHotkey(event, config.hotkeys.fileActions)) {
+          event.preventDefault();
+          setFilePane({
+            mode: 'actions',
+            path: selectedItem.action.payload,
+            isDir: selectedItem.icon === 'dir',
+          });
+          return;
+        }
+        if (matchesHotkey(event, config.hotkeys.quickPreview)) {
+          event.preventDefault();
+          openFilePreview(selectedItem.action.payload);
+          return;
+        }
+        if (matchesHotkey(event, config.hotkeys.stageFile)) {
+          event.preventDefault();
+          const targetPath = selectedItem.action.payload;
+          setStagedFiles((prev) => {
+            if (prev.includes(targetPath)) {
+              showStatus('Removed from File Buffer', 1400);
+              return prev.filter((p) => p !== targetPath);
+            }
+            showStatus(`Staged in File Buffer (${prev.length + 1})`, 1400);
+            return [...prev, targetPath];
+          });
+          return;
+        }
+      }
+
+      if (
+        selectedItem &&
+        selectedItem.category === 'file' &&
         matchesHotkey(event, config.hotkeys.openInGhostty)
       ) {
         event.preventDefault();
@@ -1254,7 +1497,9 @@ function App() {
           selectedItem.category === 'file' ||
           selectedItem.category === 'currency' ||
           selectedItem.category === 'bitwarden' ||
-          selectedItem.category === 'flight';
+          selectedItem.category === 'flight' ||
+          (selectedItem.category === 'system' &&
+            selectedItem.action.payload.startsWith('system:quit:'));
         void executeItem(selectedItem, secondary, false);
         return;
       }
@@ -1271,12 +1516,14 @@ function App() {
     };
   }, [
     cancelGeminiStream,
+    closeFilePane,
     closeTrackerPane,
     config.hotkeys,
     config.prefixes.gemini,
     config.showZeroQueryHome,
     copyText,
     executeItem,
+    filePane,
     focusInput,
     gemini.isStreaming,
     gemini.markdown,
@@ -1285,6 +1532,7 @@ function App() {
     homeStrip,
     isEmojiGrid,
     items.length,
+    openFilePreview,
     pendingConfirm,
     query,
     refreshSecretStatuses,
@@ -1308,6 +1556,7 @@ function App() {
           settingsOpen ||
           gemini.open ||
           trackerPane !== null ||
+          filePane !== null ||
           pendingConfirm !== null ||
           showTodoistTokenBar
         }
@@ -1320,10 +1569,13 @@ function App() {
             query={query}
             onChange={(val) => {
               clearAutoHideTimer();
+              historyIdxRef.current = -1;
               setPendingConfirm(null);
+              setPendingBatchTrash(null);
               setShowTodoistTokenBar(false);
               setSettingsOpen(false);
               closeTrackerPane();
+              closeFilePane();
               const gp = config.prefixes.gemini || '?';
               if (gemini.open && !val.trimStart().toLowerCase().startsWith(gp.toLowerCase())) {
                 void cancelGeminiStream();
@@ -1340,17 +1592,21 @@ function App() {
             activeMode={
               settingsOpen
                 ? 'SETTINGS'
-                : trackerPane
-                  ? trackerPane.kind === 'weather'
-                    ? 'WEATHER'
-                    : trackerPane.kind === 'dictionary'
-                      ? 'DICT'
-                      : trackerPane.kind === 'disney'
-                        ? 'PARKS'
-                        : 'FLIGHTS'
-                  : gemini.open
-                    ? 'GEMINI'
-                    : null
+                : filePane
+                  ? filePane.mode === 'preview'
+                    ? 'PREVIEW'
+                    : 'ACTIONS'
+                  : trackerPane
+                    ? trackerPane.kind === 'weather'
+                      ? 'WEATHER'
+                      : trackerPane.kind === 'dictionary'
+                        ? 'DICT'
+                        : trackerPane.kind === 'disney'
+                          ? 'PARKS'
+                          : 'FLIGHTS'
+                    : gemini.open
+                      ? 'GEMINI'
+                      : null
             }
             prefixes={config.prefixes}
             settingsOpen={settingsOpen}
@@ -1370,9 +1626,105 @@ function App() {
         {pendingConfirm ? (
           <ConfirmDialog
             item={pendingConfirm}
-            onConfirm={() => void executeItem(pendingConfirm, false, true)}
+            onConfirm={() => {
+              if (pendingBatchTrash && pendingBatchTrash.length > 0) {
+                const targets = pendingBatchTrash;
+                setPendingConfirm(null);
+                setPendingBatchTrash(null);
+                void Promise.allSettled(
+                  targets.map((path) => invoke<string>('trash_file_path', { path, confirmed: true }))
+                ).then((results) => {
+                  const okCount = results.filter((r) => r.status === 'fulfilled').length;
+                  setStagedFiles((prev) => prev.filter((p) => !targets.includes(p)));
+                  closeFilePane();
+                  showStatus(`Moved ${okCount}/${targets.length} item(s) to Trash`, 2200);
+                  setRefreshTick((t) => t + 1);
+                  focusInput(false);
+                });
+                return;
+              }
+              void executeItem(pendingConfirm, false, true);
+            }}
             onCancel={() => {
               setPendingConfirm(null);
+              setPendingBatchTrash(null);
+              focusInput(false);
+            }}
+          />
+        ) : filePane ? (
+          <FileActionsPane
+            pane={filePane}
+            onOpen={(path) => {
+              void executeItem(
+                {
+                  id: `file:${path}`,
+                  category: 'file',
+                  title: path,
+                  score: 900,
+                  action: { type: 'open_path', payload: path },
+                },
+                false,
+                false
+              );
+            }}
+            onOpenGhostty={(path) => {
+              void invoke<string>('open_in_ghostty', { path })
+                .then((msg) => {
+                  showStatus(msg, 1600);
+                  void hideWindow();
+                })
+                .catch((err) => showStatus(err instanceof Error ? err.message : String(err), 2400));
+            }}
+            onReveal={(path) => {
+              void executeItem(
+                {
+                  id: `file:reveal:${path}`,
+                  category: 'file',
+                  title: path,
+                  score: 900,
+                  action: { type: 'reveal_path', payload: path },
+                },
+                false,
+                false
+              );
+            }}
+            onPreview={(path) => openFilePreview(path)}
+            onCopyText={(text, label) => {
+              void copyText(text, label);
+            }}
+            onRename={async (path, newName) => {
+              const msg = await invoke<string>('rename_file_path', { path, newName });
+              showStatus(msg, 1800);
+              setRefreshTick((t) => t + 1);
+            }}
+            onMove={async (path, destDir) => {
+              const msg = await invoke<string>('move_file_path', { path, destDir });
+              showStatus(msg, 1800);
+              setRefreshTick((t) => t + 1);
+            }}
+            onCopyTo={async (path, destDir) => {
+              const msg = await invoke<string>('copy_file_path', { path, destDir });
+              showStatus(msg, 1800);
+              setRefreshTick((t) => t + 1);
+            }}
+            onRequestTrash={(paths) => {
+              setPendingBatchTrash(paths);
+              setPendingConfirm({
+                id: `file:trash:${paths.join(',')}`,
+                category: 'file',
+                title: paths.length === 1 ? 'Move to Trash' : `Move ${paths.length} Items to Trash`,
+                subtitle:
+                  paths.length === 1
+                    ? `${paths[0]} will be moved to GNOME Trash.`
+                    : `${paths.length} staged files will be moved to GNOME Trash.`,
+                score: 1000,
+                requiresConfirm: true,
+                action: { type: 'execute', payload: `file:trash:${paths[0] ?? ''}` },
+              });
+            }}
+            onClearBatch={() => setStagedFiles([])}
+            onClose={() => {
+              closeFilePane();
               focusInput(false);
             }}
           />
@@ -1530,6 +1882,29 @@ function App() {
                 onExecuteItem={(item) => void executeItem(item, false, false)}
               />
             )}
+            {stagedFiles.length > 0 ? (
+              <div className="px-4 py-1.5 border-t border-epcot-ice/15 bg-epcot-cyan/10 flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-epcot-cyan font-medium">
+                  File Buffer: {stagedFiles.length} item{stagedFiles.length === 1 ? '' : 's'} staged
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFilePane({ mode: 'batch', paths: stagedFiles })}
+                    className="px-2 py-0.5 rounded-md bg-epcot-cyan/20 border border-epcot-cyan/45 text-epcot-bright hover:bg-epcot-cyan/30"
+                  >
+                    Batch Actions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStagedFiles([])}
+                    className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/15 text-epcot-muted hover:text-white"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <ActionBar
               selectedItem={selectedItem}
               statusMessage={statusMessage}

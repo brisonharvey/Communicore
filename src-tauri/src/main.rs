@@ -14,9 +14,10 @@ use commands::bookmarks::BookmarkCache;
 use commands::calendar::CalendarCache;
 use commands::clipboard::{self, ClipboardStore};
 use commands::color;
+use commands::contacts::ContactsCache;
 use commands::currency::CurrencyCache;
 use commands::emoji::EmojiStore;
-use commands::files;
+use commands::files::{self, FilePreviewData};
 use commands::frecency::FrecencyStore;
 use commands::notes;
 use commands::system;
@@ -372,6 +373,7 @@ fn search_local(
     emoji: State<'_, EmojiStore>,
     clipboard_store: State<'_, ClipboardStore>,
     bookmarks: State<'_, BookmarkCache>,
+    contacts: State<'_, ContactsCache>,
     timer_manager: State<'_, TimerManager>,
     frecency: State<'_, FrecencyStore>,
     config_state: State<'_, ConfigState>,
@@ -384,6 +386,7 @@ fn search_local(
         emoji: &emoji,
         clipboard: &clipboard_store,
         bookmarks: &bookmarks,
+        contacts: &contacts,
         timers: &timer_manager,
         frecency: &frecency,
         config: &config,
@@ -398,6 +401,16 @@ async fn search_files(
 ) -> Result<Vec<LauncherItem>, String> {
     let config = config_state.snapshot();
     let expanded = router::expand_query_with_config(&query, &config);
+    let prefix = config.prefixes.content_search.trim();
+    if !prefix.is_empty() {
+        let start = expanded.trim_start();
+        let lower = start.to_ascii_lowercase();
+        let prefix_sp = format!("{} ", prefix.to_ascii_lowercase());
+        if lower.starts_with(&prefix_sp) {
+            let rest = &start[prefix.len() + 1..];
+            return files::search_file_contents(rest).await;
+        }
+    }
     files::search_files(&expanded).await
 }
 
@@ -484,11 +497,15 @@ async fn execute_item(
     let clip_prefs = config_snapshot.clipboard.clone();
     tokio::task::spawn_blocking(move || match item.action.action_type {
         LauncherActionType::Execute => {
-            if item.category == LauncherCategory::Bookmark && item.action.payload == "bookmarks:noop" {
+            if matches!(
+                item.action.payload.as_str(),
+                "bookmarks:noop" | "files:noop" | "spell:noop" | "contacts:noop" | "system:noop"
+            ) {
                 return Ok(ExecuteOutcome {
                     message: None,
                     keep_open: true,
-                    refresh_query: true,
+                    refresh_query: item.action.payload == "bookmarks:noop"
+                        || item.action.payload == "contacts:noop",
                     missing_secret: None,
                 });
             }
@@ -499,6 +516,28 @@ async fn execute_item(
                     refresh_query: false,
                     missing_secret: None,
                 });
+            }
+            if item.category == LauncherCategory::Terminal {
+                if let Some(cmd_text) = item.action.payload.strip_prefix("terminal:run:") {
+                    let msg = files::run_in_ghostty_command(cmd_text)?;
+                    return Ok(ExecuteOutcome {
+                        message: Some(msg),
+                        keep_open: false,
+                        refresh_query: false,
+                        missing_secret: None,
+                    });
+                }
+            }
+            if item.category == LauncherCategory::File {
+                if let Some(path_str) = item.action.payload.strip_prefix("file:trash:") {
+                    let msg = files::trash_path(path_str, is_confirmed)?;
+                    return Ok(ExecuteOutcome {
+                        message: Some(msg),
+                        keep_open: true,
+                        refresh_query: true,
+                        missing_secret: None,
+                    });
+                }
             }
             if item.category == LauncherCategory::Note {
                 if let Some(note_text) = item.action.payload.strip_prefix("notes:add:") {
@@ -624,9 +663,121 @@ async fn capture_clipboard_text(
         return Ok(false);
     }
     let store = clipboard_store.inner().clone();
-    tokio::task::spawn_blocking(move || store.record(&text, prefs.max_items))
+    tokio::task::spawn_blocking(move || {
+        store.prune_expired(prefs.retention_days);
+        store.record(&text, prefs.max_items)
+    })
+    .await
+    .map_err(|err| format!("Failed to join clipboard capture task: {err}"))
+}
+
+#[tauri::command]
+async fn capture_clipboard_image(
+    data_uri: String,
+    clipboard_store: State<'_, ClipboardStore>,
+    config_state: State<'_, ConfigState>,
+) -> Result<bool, String> {
+    let prefs = config_state.snapshot().clipboard;
+    if !prefs.enabled {
+        return Ok(false);
+    }
+    let store = clipboard_store.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        store.record_image(&data_uri, prefs.max_items, prefs.retention_days)
+    })
+    .await
+    .map_err(|err| format!("Failed to join clipboard image task: {err}"))
+}
+
+#[tauri::command]
+async fn merge_clipboard_item(
+    id: String,
+    clipboard_store: State<'_, ClipboardStore>,
+    config_state: State<'_, ConfigState>,
+) -> Result<String, String> {
+    let prefs = config_state.snapshot().clipboard;
+    let store = clipboard_store.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let merged = store.merge_with_latest(&id, prefs.max_items)?;
+        let _ = copy_to_clipboard_blocking(&merged);
+        Ok(merged)
+    })
+    .await
+    .map_err(|err| format!("Failed to join clipboard merge task: {err}"))?
+}
+
+#[tauri::command]
+async fn copy_image_to_clipboard(data_uri: String) -> Result<(), String> {
+    use base64::Engine;
+    let b64 = data_uri
+        .trim()
+        .strip_prefix("data:image/png;base64,")
+        .ok_or_else(|| "Unsupported image data URI.".to_string())?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|err| format!("Invalid PNG data: {err}"))?;
+    tokio::task::spawn_blocking(move || {
+        let mut child = Command::new("wl-copy")
+            .arg("--type")
+            .arg("image/png")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|err| format!("Failed launching wl-copy for image: {err}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            if let Err(err) = stdin.write_all(&bytes) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("Failed writing image to clipboard: {err}"));
+            }
+        }
+        let status = child
+            .wait()
+            .map_err(|err| format!("wl-copy image wait failed: {err}"))?;
+        if !status.success() {
+            return Err("wl-copy exited with non-zero status for image.".to_string());
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|err| format!("Failed joining image copy task: {err}"))?
+}
+
+#[tauri::command]
+async fn trash_file_path(path: String, confirmed: Option<bool>) -> Result<String, String> {
+    let is_confirmed = confirmed.unwrap_or(false);
+    tokio::task::spawn_blocking(move || files::trash_path(&path, is_confirmed))
         .await
-        .map_err(|err| format!("Failed to join clipboard capture task: {err}"))
+        .map_err(|err| format!("Failed joining trash task: {err}"))?
+}
+
+#[tauri::command]
+async fn rename_file_path(path: String, new_name: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || files::rename_path(&path, &new_name))
+        .await
+        .map_err(|err| format!("Failed joining rename task: {err}"))?
+}
+
+#[tauri::command]
+async fn move_file_path(path: String, dest_dir: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || files::move_path(&path, &dest_dir))
+        .await
+        .map_err(|err| format!("Failed joining move task: {err}"))?
+}
+
+#[tauri::command]
+async fn copy_file_path(path: String, dest_dir: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || files::copy_path(&path, &dest_dir))
+        .await
+        .map_err(|err| format!("Failed joining copy task: {err}"))?
+}
+
+#[tauri::command]
+async fn preview_file_path(path: String) -> Result<FilePreviewData, String> {
+    tokio::task::spawn_blocking(move || files::preview_file(&path))
+        .await
+        .map_err(|err| format!("Failed joining preview task: {err}"))?
 }
 
 #[tauri::command]
@@ -712,15 +863,18 @@ async fn save_config(
     config_state: State<'_, ConfigState>,
     calendar_cache: State<'_, CalendarCache>,
     weather_cache: State<'_, WeatherCache>,
+    contacts_cache: State<'_, ContactsCache>,
 ) -> Result<AppConfig, String> {
     let state = config_state.inner().clone();
     let cal = calendar_cache.inner().clone();
     let wx = weather_cache.inner().clone();
+    let ct = contacts_cache.inner().clone();
     let saved = tokio::task::spawn_blocking(move || state.update(config))
         .await
         .map_err(|err| format!("Failed to join config save task: {err}"))??;
     cal.invalidate();
     wx.invalidate_summary();
+    ct.invalidate();
     Ok(saved)
 }
 
@@ -729,15 +883,18 @@ async fn reset_config(
     config_state: State<'_, ConfigState>,
     calendar_cache: State<'_, CalendarCache>,
     weather_cache: State<'_, WeatherCache>,
+    contacts_cache: State<'_, ContactsCache>,
 ) -> Result<AppConfig, String> {
     let state = config_state.inner().clone();
     let cal = calendar_cache.inner().clone();
     let wx = weather_cache.inner().clone();
+    let ct = contacts_cache.inner().clone();
     let reset = tokio::task::spawn_blocking(move || state.reset())
         .await
         .map_err(|err| format!("Failed to join config reset task: {err}"))??;
     cal.invalidate();
     wx.invalidate_summary();
+    ct.invalidate();
     Ok(reset)
 }
 
@@ -856,17 +1013,20 @@ async fn import_config_json(
     config_state: State<'_, ConfigState>,
     calendar_cache: State<'_, CalendarCache>,
     weather_cache: State<'_, WeatherCache>,
+    contacts_cache: State<'_, ContactsCache>,
 ) -> Result<AppConfig, String> {
     let parsed: AppConfig = serde_json::from_str(&raw_json)
         .map_err(|err| format!("Invalid Communicore config JSON: {err}"))?;
     let state = config_state.inner().clone();
     let cal = calendar_cache.inner().clone();
     let wx = weather_cache.inner().clone();
+    let ct = contacts_cache.inner().clone();
     let imported = tokio::task::spawn_blocking(move || state.update(parsed))
         .await
         .map_err(|err| format!("Failed to join config import task: {err}"))??;
     cal.invalidate();
     wx.invalidate_summary();
+    ct.invalidate();
     Ok(imported)
 }
 
@@ -1096,6 +1256,7 @@ fn main() {
     let emoji_store = EmojiStore::load();
     let clipboard_store = ClipboardStore::load();
     let bookmarks = BookmarkCache::default();
+    let contacts = ContactsCache::default();
     let calendar_cache = CalendarCache::default();
     let timer_manager = TimerManager::default();
     let frecency_store = FrecencyStore::load();
@@ -1124,6 +1285,7 @@ fn main() {
         .manage(emoji_store)
         .manage(clipboard_store)
         .manage(bookmarks)
+        .manage(contacts)
         .manage(calendar_cache)
         .manage(timer_manager)
         .manage(frecency_store)
@@ -1146,9 +1308,17 @@ fn main() {
             pick_screen_color,
             open_in_ghostty,
             open_url,
+            trash_file_path,
+            rename_file_path,
+            move_file_path,
+            copy_file_path,
+            preview_file_path,
             copy_to_clipboard,
+            copy_image_to_clipboard,
             copy_sensitive_to_clipboard,
             capture_clipboard_text,
+            capture_clipboard_image,
+            merge_clipboard_item,
             record_emoji_use,
             toggle_clipboard_pin,
             delete_clipboard_item,

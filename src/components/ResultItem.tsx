@@ -50,6 +50,7 @@ const CATEGORY_META: Record<LauncherCategory, { label: string; family: PavilionF
   clipboard: { label: 'Clip', family: 'core' },
   bookmark: { label: 'Bookmark', family: 'core' },
   bitwarden: { label: 'Vault', family: 'core' },
+  contact: { label: 'Contact', family: 'core' },
 
   math: { label: 'Math', family: 'land' },
   currency: { label: 'FX', family: 'land' },
@@ -57,6 +58,7 @@ const CATEGORY_META: Record<LauncherCategory, { label: string; family: PavilionF
   weather: { label: 'Weather', family: 'land' },
 
   devtool: { label: 'Dev', family: 'energy' },
+  terminal: { label: 'Shell', family: 'energy' },
   timer: { label: 'Timer', family: 'energy' },
   note: { label: 'Note', family: 'energy' },
   calendar: { label: 'Calendar', family: 'energy' },
@@ -66,6 +68,7 @@ const CATEGORY_META: Record<LauncherCategory, { label: string; family: PavilionF
   emoji: { label: 'Emoji', family: 'imagination' },
   color: { label: 'Color', family: 'imagination' },
   dictionary: { label: 'Dict', family: 'imagination' },
+  spell: { label: 'Spell', family: 'imagination' },
   audio: { label: 'Audio', family: 'imagination' },
   spotify: { label: 'Spotify', family: 'imagination' },
 
@@ -188,6 +191,23 @@ const ICON_PATHS: Record<LauncherCategory, ReactNode> = {
       <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
     </>
   ),
+  contact: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c1.6-3.6 4.6-5.5 8-5.5s6.4 1.9 8 5.5" />
+    </>
+  ),
+  spell: (
+    <>
+      <path d="M5 17l4-10 4 10M6.4 13.5h5.2" />
+      <path d="M14.5 15.5l2 2 4-4.5" />
+    </>
+  ),
+  terminal: (
+    <>
+      <path d="M4 17l6-5-6-5M12 19h8" />
+    </>
+  ),
   ai: <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />,
 };
 
@@ -218,11 +238,12 @@ export function ResultItem({ item, selected, onSelect, onExecute }: ResultItemPr
     setIconFailed(false);
   }, [item.icon]);
 
-  const hasAppIcon =
+  const hasImageIcon =
     !iconFailed &&
-    item.category === 'app' &&
+    (item.category === 'app' || item.category === 'clipboard') &&
     typeof item.icon === 'string' &&
     item.icon.startsWith('data:image/');
+  const isFolder = item.category === 'file' && item.icon === 'dir';
 
   return (
     <button
@@ -259,7 +280,7 @@ export function ResultItem({ item, selected, onSelect, onExecute }: ResultItemPr
             style={{ backgroundColor: item.icon }}
             aria-hidden="true"
           />
-        ) : hasAppIcon && item.icon ? (
+        ) : hasImageIcon && item.icon ? (
           <img
             src={item.icon}
             alt=""
@@ -267,6 +288,19 @@ export function ResultItem({ item, selected, onSelect, onExecute }: ResultItemPr
             onError={() => setIconFailed(true)}
             className="w-5 h-5 object-contain rounded-[4px]"
           />
+        ) : isFolder ? (
+          <svg
+            viewBox="0 0 24 24"
+            className="w-4 h-4 text-epcot-cyan"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          </svg>
         ) : (
           <CategoryIcon category={item.category} />
         )}

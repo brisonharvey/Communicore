@@ -46,7 +46,8 @@ export function ActionBar({
   hotkeys = DEFAULT_APP_CONFIG.hotkeys,
   onOpenInGhostty,
 }: ActionBarProps) {
-  const canRevealFile = selectedItem?.category === 'file';
+  const canRevealFile =
+    selectedItem?.category === 'file' && selectedItem.action.type === 'open_path';
   const isCurrency = selectedItem?.category === 'currency';
   const isBitwardenEntry =
     selectedItem?.category === 'bitwarden' &&
@@ -56,6 +57,8 @@ export function ActionBar({
     selectedItem.action.payload.startsWith('flights:track:');
   const isClipboardEntry =
     selectedItem?.category === 'clipboard' && selectedItem.id !== 'clipboard:clear';
+  const isTextClipboardEntry =
+    isClipboardEntry && !selectedItem?.action.payload.startsWith('data:image/');
 
   return (
     <footer className="epcot-footer h-[36px] shrink-0 border-t border-epcot-ice/15 px-4 flex items-center justify-between text-[11px] text-epcot-muted tabular-nums">
@@ -96,9 +99,15 @@ export function ActionBar({
             ) : null}
             <span className="flex items-center gap-1">
               <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
-                {formatKeycapLabel(hotkeys.secondaryAction)}
+                {formatKeycapLabel(hotkeys.fileActions)}
               </kbd>
-              Reveal
+              Actions
+            </span>
+            <span className="flex items-center gap-1">
+              <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
+                {formatKeycapLabel(hotkeys.quickPreview)}
+              </kbd>
+              Preview
             </span>
           </>
         ) : null}
@@ -146,6 +155,14 @@ export function ActionBar({
               </kbd>
               Pin
             </span>
+            {isTextClipboardEntry ? (
+              <span className="flex items-center gap-1">
+                <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
+                  {formatKeycapLabel(hotkeys.mergeClipboard)}
+                </kbd>
+                Merge
+              </span>
+            ) : null}
             <span className="flex items-center gap-1">
               <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
                 {formatKeycapLabel(hotkeys.deleteItem)}

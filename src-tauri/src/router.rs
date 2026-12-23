@@ -2,13 +2,16 @@ use crate::commands::apps::AppCache;
 use crate::commands::bookmarks::BookmarkCache;
 use crate::commands::clipboard::ClipboardStore;
 use crate::commands::color::try_color;
+use crate::commands::contacts::ContactsCache;
 use crate::commands::convert::try_convert;
 use crate::commands::currency::CurrencyCache;
 use crate::commands::devtools::try_devtool;
 use crate::commands::emoji::EmojiStore;
+use crate::commands::files::browse_directory;
 use crate::commands::frecency::FrecencyStore;
 use crate::commands::math::evaluate_math;
 use crate::commands::notes::query_notes;
+use crate::commands::spell::check_spelling;
 use crate::commands::system::search_system_commands;
 use crate::commands::timers::TimerManager;
 use crate::config::{build_bang_url, resolve_alias, AppConfig, PrefixConfig};
@@ -203,6 +206,7 @@ pub struct RouterServices<'a> {
     pub emoji: &'a EmojiStore,
     pub clipboard: &'a ClipboardStore,
     pub bookmarks: &'a BookmarkCache,
+    pub contacts: &'a ContactsCache,
     pub timers: &'a TimerManager,
     pub frecency: &'a FrecencyStore,
     pub config: &'a AppConfig,
@@ -227,6 +231,17 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
 
     let expanded = expand_query_with_config(raw_query, svc.config);
     let trimmed = expanded.trim();
+
+    // 0b. Interactive Filesystem Browser (`/` or `~/` or `~`)
+    if let Some(dir_items) = browse_directory(trimmed) {
+        return SearchResponse {
+            query: raw_query.to_string(),
+            route: SearchRoute::Prefix,
+            items: dir_items,
+            file_search_active: false,
+            plugin_search_active: false,
+        };
+    }
 
     // 1a. Inline currency conversion (instant, synchronous, cached rates)
     if let Some(fx_item) = svc.currency.evaluate(trimmed) {
@@ -313,7 +328,113 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
         return SearchResponse {
             query: raw_query.to_string(),
             route: SearchRoute::Prefix,
-            items: svc.clipboard.search(clip_query),
+            items: svc
+                .clipboard
+                .search_with_retention(clip_query, svc.config.clipboard.retention_days),
+            file_search_active: false,
+            plugin_search_active: false,
+        };
+    }
+
+    // 2c1. Full-Text File Content Search (`in <text>`)
+    if let Some(content_q) = matches_prefix(&expanded, &svc.config.prefixes.content_search) {
+        let trimmed_q = content_q.trim();
+        let placeholder = if trimmed_q.len() < 2 {
+            LauncherItem {
+                id: "files:in:hint".to_string(),
+                category: LauncherCategory::File,
+                title: "Search Inside Files".to_string(),
+                subtitle: Some("Type at least 2 characters after `in ` (uses ripgrep or grep)".to_string()),
+                icon: None,
+                score: 940,
+                requires_confirm: None,
+                action: LauncherAction {
+                    action_type: LauncherActionType::Execute,
+                    payload: "files:noop".to_string(),
+                },
+            }
+        } else {
+            LauncherItem {
+                id: "files:in:searching".to_string(),
+                category: LauncherCategory::File,
+                title: format!("Searching inside files for \"{trimmed_q}\"…"),
+                subtitle: Some("Scanning ~/ text files via ripgrep / grep".to_string()),
+                icon: None,
+                score: 940,
+                requires_confirm: None,
+                action: LauncherAction {
+                    action_type: LauncherActionType::Execute,
+                    payload: "files:noop".to_string(),
+                },
+            }
+        };
+        return SearchResponse {
+            query: raw_query.to_string(),
+            route: SearchRoute::Prefix,
+            items: vec![placeholder],
+            file_search_active: trimmed_q.len() >= 2,
+            plugin_search_active: false,
+        };
+    }
+
+    // 2c1b. Offline Spell Check (`spell <word>`)
+    if let Some(spell_q) = matches_prefix(&expanded, &svc.config.prefixes.spell) {
+        return SearchResponse {
+            query: raw_query.to_string(),
+            route: SearchRoute::Prefix,
+            items: check_spelling(spell_q),
+            file_search_active: false,
+            plugin_search_active: false,
+        };
+    }
+
+    // 2c1c. Local Contacts (`ct <name/email/phone>`)
+    if let Some(ct_q) = matches_prefix(&expanded, &svc.config.prefixes.contacts) {
+        return SearchResponse {
+            query: raw_query.to_string(),
+            route: SearchRoute::Prefix,
+            items: svc.contacts.search(svc.config, ct_q),
+            file_search_active: false,
+            plugin_search_active: false,
+        };
+    }
+
+    // 2c1d. Quick Ghostty Terminal Command (`> <cmd>`)
+    if let Some(term_q) = matches_prefix(&expanded, &svc.config.prefixes.terminal) {
+        let cmd_text = term_q.trim();
+        let item = if cmd_text.is_empty() {
+            LauncherItem {
+                id: "terminal:hint".to_string(),
+                category: LauncherCategory::Terminal,
+                title: "Run Command in Ghostty".to_string(),
+                subtitle: Some("Type `> <command>` (e.g. `> htop`, `> ls -la`) · ↵ Launch".to_string()),
+                icon: None,
+                score: 950,
+                requires_confirm: None,
+                action: LauncherAction {
+                    action_type: LauncherActionType::Execute,
+                    payload: "files:noop".to_string(),
+                },
+            }
+        } else {
+            LauncherItem {
+                id: format!("terminal:run:{cmd_text}"),
+                category: LauncherCategory::Terminal,
+                title: format!("Run in Ghostty: {cmd_text}"),
+                subtitle: Some("Opens a new Ghostty window running this command · ↵ Launch".to_string()),
+                icon: None,
+                score: 970,
+                requires_confirm: None,
+                action: LauncherAction {
+                    action_type: LauncherActionType::Execute,
+                    payload: format!("terminal:run:{cmd_text}"),
+                },
+            }
+        };
+        return SearchResponse {
+            query: raw_query.to_string(),
+            route: SearchRoute::Prefix,
+            items: vec![item],
             file_search_active: false,
             plugin_search_active: false,
         };
@@ -494,6 +615,7 @@ mod tests {
         let emoji = EmojiStore::default();
         let clipboard = ClipboardStore::default();
         let bookmarks = BookmarkCache::default();
+        let contacts = ContactsCache::default();
         let timers = TimerManager::default();
         let frecency = FrecencyStore::default();
         let svc = RouterServices {
@@ -503,6 +625,7 @@ mod tests {
             emoji: &emoji,
             clipboard: &clipboard,
             bookmarks: &bookmarks,
+            contacts: &contacts,
             timers: &timers,
             frecency: &frecency,
             config: &cfg,

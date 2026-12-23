@@ -14,6 +14,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command as TokioCommand;
 
 const MAX_ENTRY_BYTES: usize = 64 * 1024;
+const MAX_IMAGE_DATA_URI_BYTES: usize = 2 * 1024 * 1024;
 const SENSITIVE_MIME_HINTS: &[&str] = &[
     "x-kde-passwordmanagerhint",
     "application/x-bitwarden",
@@ -30,6 +31,8 @@ pub struct ClipboardEntry {
     pub preview: String,
     pub pinned: bool,
     pub timestamp: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_data_uri: Option<String>,
 }
 
 #[derive(Clone)]
@@ -118,6 +121,7 @@ impl ClipboardStore {
                     preview: make_preview(text),
                     pinned: was_pinned,
                     timestamp: now_unix(),
+                    image_data_uri: None,
                 },
             );
 
@@ -149,7 +153,124 @@ impl ClipboardStore {
         true
     }
 
+    pub fn prune_expired(&self, retention_days: u32) {
+        if retention_days == 0 {
+            return;
+        }
+        let cutoff = now_unix().saturating_sub(u64::from(retention_days) * 86_400);
+        let maybe_snapshot = {
+            let Ok(mut guard) = self.entries.write() else {
+                return;
+            };
+            let before = guard.len();
+            guard.retain(|e| e.pinned || e.timestamp >= cutoff);
+            if guard.len() < before {
+                Some(guard.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(snapshot) = maybe_snapshot {
+            save_entries(&snapshot);
+        }
+    }
+
+    pub fn record_image(&self, data_uri: &str, max_items: usize, retention_days: u32) -> bool {
+        let trimmed = data_uri.trim();
+        if !trimmed.starts_with("data:image/png;base64,") || trimmed.len() > MAX_IMAGE_DATA_URI_BYTES {
+            return false;
+        }
+        let hash = sha256_hex(trimmed);
+        if self.is_suppressed(&hash) {
+            return false;
+        }
+        let unchanged = self
+            .last_seen_hash
+            .read()
+            .map(|g| g.as_deref() == Some(hash.as_str()))
+            .unwrap_or(false);
+        if unchanged {
+            return false;
+        }
+
+        let snapshot = {
+            let Ok(mut guard) = self.entries.write() else {
+                return false;
+            };
+            let was_pinned = guard
+                .iter()
+                .find(|e| e.hash == hash)
+                .map(|e| e.pinned)
+                .unwrap_or(false);
+            guard.retain(|e| e.hash != hash);
+            guard.insert(
+                0,
+                ClipboardEntry {
+                    id: format!("clip:{}", &hash[..12]),
+                    hash: hash.clone(),
+                    text: "[Clipboard Image]".to_string(),
+                    preview: "Clipboard Image (PNG)".to_string(),
+                    pinned: was_pinned,
+                    timestamp: now_unix(),
+                    image_data_uri: Some(trimmed.to_string()),
+                },
+            );
+            let cap = max_items.clamp(10, 500);
+            if guard.len() > cap {
+                let mut pinned = Vec::new();
+                let mut unpinned = Vec::new();
+                for item in guard.drain(..) {
+                    if item.pinned {
+                        pinned.push(item);
+                    } else {
+                        unpinned.push(item);
+                    }
+                }
+                unpinned.truncate(cap.saturating_sub(pinned.len()));
+                guard.extend(pinned);
+                guard.extend(unpinned);
+            }
+            guard.clone()
+        };
+
+        if let Ok(mut last) = self.last_seen_hash.write() {
+            *last = Some(hash);
+        }
+        save_entries(&snapshot);
+        self.prune_expired(retention_days);
+        true
+    }
+
+    pub fn merge_with_latest(&self, id: &str, max_items: usize) -> Result<String, String> {
+        let merged = {
+            let guard = self
+                .entries
+                .read()
+                .map_err(|_| "Clipboard store lock poisoned".to_string())?;
+            let selected = guard
+                .iter()
+                .find(|e| e.id == id)
+                .ok_or_else(|| "Clipboard entry not found".to_string())?;
+            if selected.image_data_uri.is_some() {
+                return Err("Cannot merge an image entry with text.".to_string());
+            }
+            let latest = guard
+                .iter()
+                .find(|e| e.image_data_uri.is_none() && e.id != id)
+                .ok_or_else(|| "Need at least two text entries to merge.".to_string())?;
+            format!("{}\n{}", latest.text, selected.text)
+        };
+        self.record(&merged, max_items);
+        Ok(merged)
+    }
+
+    #[cfg(test)]
     pub fn search(&self, query: &str) -> Vec<LauncherItem> {
+        self.search_with_retention(query, 0)
+    }
+
+    pub fn search_with_retention(&self, query: &str, retention_days: u32) -> Vec<LauncherItem> {
+        self.prune_expired(retention_days);
         let trimmed = query.trim();
         let lower = trimmed.to_lowercase();
 
@@ -177,7 +298,9 @@ impl ClipboardStore {
         let mut sorted: Vec<&ClipboardEntry> = guard
             .iter()
             .filter(|entry| {
-                lower.is_empty() || entry.text.to_lowercase().contains(&lower)
+                lower.is_empty()
+                    || entry.text.to_lowercase().contains(&lower)
+                    || entry.preview.to_lowercase().contains(&lower)
             })
             .collect();
 
@@ -189,12 +312,20 @@ impl ClipboardStore {
             .enumerate()
             .map(|(idx, entry)| {
                 let pin_prefix = if entry.pinned { "★ " } else { "" };
-                let lines = entry.text.lines().count();
-                let chars = entry.text.chars().count();
-                let meta = if lines > 1 {
-                    format!("{pin_prefix}{lines} lines · {chars} chars · ↵ Copy")
+                let (meta, payload) = if let Some(ref img_uri) = entry.image_data_uri {
+                    (
+                        format!("{pin_prefix}PNG Image · ↵ Copy image · Ctrl+P Pin · Ctrl+⌫ Del"),
+                        img_uri.clone(),
+                    )
                 } else {
-                    format!("{pin_prefix}{chars} chars · ↵ Copy")
+                    let lines = entry.text.lines().count();
+                    let chars = entry.text.chars().count();
+                    let m = if lines > 1 {
+                        format!("{pin_prefix}{lines} lines · {chars} chars · ↵ Copy · Ctrl+M Merge")
+                    } else {
+                        format!("{pin_prefix}{chars} chars · ↵ Copy · Ctrl+M Merge")
+                    };
+                    (m, entry.text.clone())
                 };
 
                 LauncherItem {
@@ -202,12 +333,12 @@ impl ClipboardStore {
                     category: LauncherCategory::Clipboard,
                     title: entry.preview.clone(),
                     subtitle: Some(meta),
-                    icon: None,
+                    icon: entry.image_data_uri.clone(),
                     score: 950 - idx as i32,
                     requires_confirm: None,
                     action: LauncherAction {
                         action_type: LauncherActionType::Copy,
-                        payload: entry.text.clone(),
+                        payload,
                     },
                 }
             })

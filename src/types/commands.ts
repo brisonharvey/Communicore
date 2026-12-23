@@ -22,6 +22,9 @@ export type LauncherCategory =
   | 'disney'
   | 'weather'
   | 'dictionary'
+  | 'contact'
+  | 'spell'
+  | 'terminal'
   | 'settings'
   | 'ai';
 
@@ -112,6 +115,27 @@ export interface WebBang {
   urlTemplate: string;
 }
 
+export interface FallbackSearch {
+  id: string;
+  name: string;
+  urlTemplate: string;
+}
+
+export interface FilePreviewData {
+  path: string;
+  name: string;
+  isDir: boolean;
+  sizeBytes: number;
+  sizeLabel: string;
+  modifiedLabel: string;
+  permissions: string;
+  kind: 'image' | 'text' | 'dir' | 'binary';
+  imageDataUri?: string;
+  textSnippet?: string;
+  truncated?: boolean;
+  entryCount?: number;
+}
+
 export interface AppHotkeys {
   openSettings: string;
   askGemini: string;
@@ -122,6 +146,10 @@ export interface AppHotkeys {
   clearQuery: string;
   pinItem: string;
   deleteItem: string;
+  fileActions: string;
+  quickPreview: string;
+  stageFile: string;
+  mergeClipboard: string;
 }
 
 export interface PrefixConfig {
@@ -142,6 +170,10 @@ export interface PrefixConfig {
   dictionary: string;
   bookmarks: string;
   calendar: string;
+  contentSearch: string;
+  spell: string;
+  contacts: string;
+  terminal: string;
   settings: string;
 }
 
@@ -149,7 +181,10 @@ export interface ClipboardPrefs {
   enabled: boolean;
   maxItems: number;
   ignoreSensitive: boolean;
+  retentionDays: number;
 }
+
+export type ContactsSource = 'auto' | 'evolution' | 'thunderbird' | 'custom';
 
 export type WeatherUnit = 'fahrenheit' | 'celsius';
 
@@ -167,6 +202,7 @@ export type FlightProvider = 'airlabs' | 'flightaware';
 export interface AppConfig {
   aliases: CommandAlias[];
   webBangs: WebBang[];
+  fallbackSearches: FallbackSearch[];
   hotkeys: AppHotkeys;
   prefixes: PrefixConfig;
   clipboard: ClipboardPrefs;
@@ -178,6 +214,8 @@ export interface AppConfig {
   monorailStripe: MonorailStripe;
   showZeroQueryHome: boolean;
   calendarIcsPath: string;
+  contactsSource: ContactsSource;
+  contactsCustomPath: string;
   flightProvider: FlightProvider;
   geminiModel: string;
 }
@@ -309,6 +347,11 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     { id: 'bang:maps', trigger: 'maps', name: 'Google Maps', urlTemplate: 'https://www.google.com/maps/search/{query}' },
     { id: 'bang:reddit', trigger: 'reddit', name: 'Reddit', urlTemplate: 'https://www.reddit.com/search/?q={query}' },
   ],
+  fallbackSearches: [
+    { id: 'fallback:google', name: 'Search Google', urlTemplate: 'https://www.google.com/search?q={query}' },
+    { id: 'fallback:ddg', name: 'Search DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q={query}' },
+    { id: 'fallback:wiki', name: 'Search Wikipedia', urlTemplate: 'https://en.wikipedia.org/w/index.php?search={query}' },
+  ],
   hotkeys: {
     openSettings: 'Ctrl+,',
     askGemini: 'Tab',
@@ -319,6 +362,10 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     clearQuery: 'Ctrl+L',
     pinItem: 'Ctrl+P',
     deleteItem: 'Ctrl+Backspace',
+    fileActions: 'Ctrl+K',
+    quickPreview: 'Alt+P',
+    stageFile: 'Alt+B',
+    mergeClipboard: 'Ctrl+M',
   },
   prefixes: {
     gemini: '?',
@@ -338,12 +385,17 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     dictionary: 'def',
     bookmarks: 'bm',
     calendar: 'cal',
+    contentSearch: 'in',
+    spell: 'spell',
+    contacts: 'ct',
+    terminal: '>',
     settings: ',',
   },
   clipboard: {
     enabled: true,
     maxItems: 100,
     ignoreSensitive: true,
+    retentionDays: 0,
   },
   notesPath: '~/Notes/inbox.md',
   notesTimestamped: true,
@@ -353,6 +405,8 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   monorailStripe: 'coral',
   showZeroQueryHome: true,
   calendarIcsPath: '',
+  contactsSource: 'auto',
+  contactsCustomPath: '',
   flightProvider: 'airlabs',
   geminiModel: 'gemini-helium',
 };

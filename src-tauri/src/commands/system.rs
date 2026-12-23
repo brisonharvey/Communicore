@@ -44,12 +44,14 @@ pub enum SystemAction {
     ToggleMute,
     SetWifi(bool),
     SetBluetooth(bool),
+    OpenTrash,
+    EmptyTrash,
     Power(PowerCmd),
 }
 
 impl SystemAction {
     pub fn requires_confirm(self) -> bool {
-        matches!(self, Self::Power(cmd) if cmd.is_destructive())
+        matches!(self, Self::EmptyTrash) || matches!(self, Self::Power(cmd) if cmd.is_destructive())
     }
 
     /// Parses a strictly whitelisted payload string into a typed `SystemAction`.
@@ -71,6 +73,8 @@ impl SystemAction {
             "system:wifi:off" => Ok(Self::SetWifi(false)),
             "system:bluetooth:on" => Ok(Self::SetBluetooth(true)),
             "system:bluetooth:off" => Ok(Self::SetBluetooth(false)),
+            "system:trash:open" => Ok(Self::OpenTrash),
+            "system:trash:empty" => Ok(Self::EmptyTrash),
             "system:power:lock" => Ok(Self::Power(PowerCmd::Lock)),
             "system:power:suspend" => Ok(Self::Power(PowerCmd::Suspend)),
             "system:power:logout" => Ok(Self::Power(PowerCmd::Logout)),
@@ -246,6 +250,20 @@ const SYSTEM_CATALOG: &[SystemCatalogEntry] = &[
         requires_confirm: false,
     },
     SystemCatalogEntry {
+        payload: "system:trash:open",
+        title: "Open Trash",
+        subtitle: "Open GNOME Trash folder via gio",
+        keywords: &["trash", "bin", "recycle", "deleted"],
+        requires_confirm: false,
+    },
+    SystemCatalogEntry {
+        payload: "system:trash:empty",
+        title: "Empty Trash",
+        subtitle: "Permanently delete all items in Trash via gio (requires confirmation)",
+        keywords: &["empty", "trash", "emptytrash", "bin", "recycle", "clear"],
+        requires_confirm: true,
+    },
+    SystemCatalogEntry {
         payload: "system:power:lock",
         title: "Lock Screen",
         subtitle: "Lock current desktop session via loginctl",
@@ -347,6 +365,35 @@ pub fn search_system_commands(query: &str) -> Vec<LauncherItem> {
         });
     }
 
+    // Removable drive eject (`eject`, `unmount`, `usb`)
+    if needle == "eject"
+        || needle.starts_with("eject ")
+        || needle == "unmount"
+        || needle.starts_with("unmount ")
+    {
+        let filter = needle
+            .strip_prefix("eject")
+            .or_else(|| needle.strip_prefix("unmount"))
+            .unwrap_or("")
+            .trim();
+        results.extend(search_eject_volumes(filter));
+    }
+
+    // Quit / Force Quit running user apps (`quit <app>`, `forcequit <app>`)
+    if needle == "quit"
+        || needle.starts_with("quit ")
+        || needle == "forcequit"
+        || needle.starts_with("forcequit ")
+    {
+        let force = needle.starts_with("forcequit");
+        let filter = needle
+            .strip_prefix("forcequit")
+            .or_else(|| needle.strip_prefix("quit"))
+            .unwrap_or("")
+            .trim();
+        results.extend(search_running_processes(filter, force));
+    }
+
     let needle_words: Vec<&str> = needle.split_whitespace().collect();
 
     for entry in SYSTEM_CATALOG {
@@ -437,6 +484,23 @@ fn score_system_entry(entry: &SystemCatalogEntry, needle: &str, needle_words: &[
 
 /// Executes a whitelisted system payload string, enforcing confirmation for destructive actions.
 pub fn execute_system_payload(payload: &str, confirmed: bool) -> Result<String, String> {
+    if let Some(mount_path) = payload.strip_prefix("system:eject:") {
+        return eject_volume(mount_path);
+    }
+    if let Some(pid_str) = payload.strip_prefix("system:quit:") {
+        let pid: u32 = pid_str
+            .trim()
+            .parse()
+            .map_err(|_| format!("Invalid process ID: {pid_str}"))?;
+        return quit_process(pid, false, confirmed);
+    }
+    if let Some(pid_str) = payload.strip_prefix("system:forcequit:") {
+        let pid: u32 = pid_str
+            .trim()
+            .parse()
+            .map_err(|_| format!("Invalid process ID: {pid_str}"))?;
+        return quit_process(pid, true, confirmed);
+    }
     let action = SystemAction::from_payload(payload)?;
     execute_system_action(action, confirmed)
 }
@@ -527,6 +591,21 @@ pub fn execute_system_action(action: SystemAction, confirmed: bool) -> Result<St
             } else {
                 "Bluetooth disabled".to_string()
             })
+        }
+        SystemAction::OpenTrash => {
+            Command::new("gio")
+                .arg("open")
+                .arg("trash:///")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|err| format!("Failed opening Trash: {err}"))?;
+            Ok("Opened Trash".to_string())
+        }
+        SystemAction::EmptyTrash => {
+            run_checked("gio", &["trash", "--empty"])?;
+            Ok("Trash emptied".to_string())
         }
         SystemAction::Power(cmd) => {
             power_action(cmd)?;
@@ -725,6 +804,235 @@ fn run_checked(program: &str, args: &[&str]) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn removable_mount_roots() -> Vec<std::path::PathBuf> {
+    let user = env::var("USER").unwrap_or_default();
+    if user.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        std::path::PathBuf::from("/media").join(&user),
+        std::path::PathBuf::from("/run/media").join(&user),
+    ]
+}
+
+fn search_eject_volumes(filter: &str) -> Vec<LauncherItem> {
+    let mut items = Vec::new();
+    let needle = filter.to_ascii_lowercase();
+    for root in removable_mount_roots() {
+        let Ok(rd) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !needle.is_empty() && !name.to_ascii_lowercase().contains(&needle) {
+                continue;
+            }
+            let path_str = path.to_string_lossy().to_string();
+            items.push(LauncherItem {
+                id: format!("system:eject:{path_str}"),
+                category: LauncherCategory::System,
+                title: format!("Eject {name}"),
+                subtitle: Some(format!("{path_str} · Unmount removable drive via gio")),
+                icon: None,
+                score: 960,
+                requires_confirm: None,
+                action: LauncherAction {
+                    action_type: LauncherActionType::Execute,
+                    payload: format!("system:eject:{path_str}"),
+                },
+            });
+        }
+    }
+    if items.is_empty() {
+        items.push(LauncherItem {
+            id: "system:eject:none".to_string(),
+            category: LauncherCategory::System,
+            title: "No removable drives mounted".to_string(),
+            subtitle: Some("Checks /media/$USER and /run/media/$USER".to_string()),
+            icon: None,
+            score: 880,
+            requires_confirm: None,
+            action: LauncherAction {
+                action_type: LauncherActionType::Execute,
+                payload: "system:noop".to_string(),
+            },
+        });
+    }
+    items
+}
+
+pub fn eject_volume(mount_path: &str) -> Result<String, String> {
+    let path = std::path::Path::new(mount_path);
+    if !path.is_dir() || mount_path.contains("..") {
+        return Err("Invalid mount path.".to_string());
+    }
+    let canonical = std::fs::canonicalize(path).map_err(|e| format!("Invalid mount: {e}"))?;
+    let allowed = removable_mount_roots()
+        .into_iter()
+        .any(|root| canonical.starts_with(&root));
+    if !allowed {
+        return Err("Refusing to eject path outside removable media directories.".to_string());
+    }
+    let canon_str = canonical.to_string_lossy().to_string();
+    run_checked("gio", &["mount", "-u", &canon_str])?;
+    let label = canonical
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or(canon_str);
+    Ok(format!("Ejected {label}"))
+}
+
+fn current_uid() -> Option<u32> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("Uid:") {
+            return rest.split_whitespace().next()?.parse().ok();
+        }
+    }
+    None
+}
+
+fn is_protected_process(comm: &str) -> bool {
+    let lower = comm.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "systemd"
+            | "communicore"
+            | "gnome-shell"
+            | "gnome-session-b"
+            | "xwayland"
+            | "dbus-daemon"
+            | "pipewire"
+            | "pipewire-pulse"
+            | "wireplumber"
+            | "mutter"
+            | "gdm-wayland-ses"
+            | "ssh-agent"
+            | "gpg-agent"
+            | "gnome-keyring-d"
+            | "bash"
+            | "zsh"
+            | "sh"
+    ) || lower.starts_with("gvfs")
+        || lower.starts_with("xdg-")
+        || lower.starts_with("gsd-")
+        || lower.starts_with("at-spi")
+}
+
+fn search_running_processes(filter: &str, force: bool) -> Vec<LauncherItem> {
+    let Some(my_uid) = current_uid() else {
+        return Vec::new();
+    };
+    let my_pid = std::process::id();
+    let needle = filter.to_ascii_lowercase();
+
+    let mut seen_names = std::collections::HashSet::new();
+    let mut items = Vec::new();
+    let Ok(proc_dir) = std::fs::read_dir("/proc") else {
+        return items;
+    };
+
+    for entry in proc_dir.flatten() {
+        let fname = entry.file_name();
+        let Some(pid_str) = fname.to_str() else {
+            continue;
+        };
+        let Ok(pid) = pid_str.parse::<u32>() else {
+            continue;
+        };
+        if pid <= 1 || pid == my_pid {
+            continue;
+        }
+        let status_path = entry.path().join("status");
+        let Ok(status) = std::fs::read_to_string(&status_path) else {
+            continue;
+        };
+        let mut proc_uid = None;
+        let mut comm = None;
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("Name:") {
+                comm = Some(rest.trim().to_string());
+            } else if let Some(rest) = line.strip_prefix("Uid:") {
+                proc_uid = rest.split_whitespace().next().and_then(|s| s.parse::<u32>().ok());
+            }
+        }
+        if proc_uid != Some(my_uid) {
+            continue;
+        }
+        let Some(name) = comm else {
+            continue;
+        };
+        if is_protected_process(&name) {
+            continue;
+        }
+        let name_l = name.to_ascii_lowercase();
+        let score = if needle.is_empty() {
+            860
+        } else if name_l == needle {
+            980
+        } else if name_l.starts_with(&needle) {
+            940
+        } else if name_l.contains(&needle) {
+            890
+        } else {
+            continue;
+        };
+        if !seen_names.insert(name_l) {
+            continue;
+        }
+
+        let action_prefix = if force { "system:forcequit:" } else { "system:quit:" };
+        let title = if force {
+            format!("Force Quit {name}")
+        } else {
+            format!("Quit {name}")
+        };
+        let subtitle = if force {
+            format!("PID {pid} · Send SIGKILL (requires confirmation)")
+        } else {
+            format!("PID {pid} · Send SIGTERM · Ctrl+↵ Force Quit")
+        };
+
+        items.push(LauncherItem {
+            id: format!("{action_prefix}{pid}"),
+            category: LauncherCategory::System,
+            title,
+            subtitle: Some(subtitle),
+            icon: None,
+            score,
+            requires_confirm: force.then_some(true),
+            action: LauncherAction {
+                action_type: LauncherActionType::Execute,
+                payload: format!("{action_prefix}{pid}"),
+            },
+        });
+    }
+
+    items.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.title.cmp(&b.title)));
+    items.truncate(8);
+    items
+}
+
+pub fn quit_process(pid: u32, force: bool, confirmed: bool) -> Result<String, String> {
+    if force && !confirmed {
+        return Err("Confirmation required before force-quitting a process.".to_string());
+    }
+    if pid <= 1 || pid == std::process::id() {
+        return Err("Refusing to terminate protected process.".to_string());
+    }
+    let sig = if force { "-KILL" } else { "-TERM" };
+    run_checked("kill", &[sig, &pid.to_string()])?;
+    Ok(if force {
+        format!("Force-quit PID {pid}")
+    } else {
+        format!("Sent quit signal to PID {pid}")
+    })
 }
 
 #[cfg(test)]

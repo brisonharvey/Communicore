@@ -26,6 +26,9 @@ pub enum LauncherCategory {
     Disney,
     Weather,
     Dictionary,
+    Contact,
+    Spell,
+    Terminal,
     Settings,
     Ai,
 }

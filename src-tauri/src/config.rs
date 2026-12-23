@@ -68,6 +68,34 @@ pub fn default_web_bangs() -> Vec<WebBang> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FallbackSearch {
+    pub id: String,
+    pub name: String,
+    pub url_template: String,
+}
+
+pub fn default_fallback_searches() -> Vec<FallbackSearch> {
+    vec![
+        FallbackSearch {
+            id: "fallback:google".into(),
+            name: "Search Google".into(),
+            url_template: "https://www.google.com/search?q={query}".into(),
+        },
+        FallbackSearch {
+            id: "fallback:ddg".into(),
+            name: "Search DuckDuckGo".into(),
+            url_template: "https://duckduckgo.com/?q={query}".into(),
+        },
+        FallbackSearch {
+            id: "fallback:wiki".into(),
+            name: "Search Wikipedia".into(),
+            url_template: "https://en.wikipedia.org/w/index.php?search={query}".into(),
+        },
+    ]
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppHotkeys {
     #[serde(default = "default_open_settings")]
     pub open_settings: String,
@@ -87,6 +115,14 @@ pub struct AppHotkeys {
     pub pin_item: String,
     #[serde(default = "default_delete_item")]
     pub delete_item: String,
+    #[serde(default = "default_file_actions")]
+    pub file_actions: String,
+    #[serde(default = "default_quick_preview")]
+    pub quick_preview: String,
+    #[serde(default = "default_stage_file")]
+    pub stage_file: String,
+    #[serde(default = "default_merge_clipboard")]
+    pub merge_clipboard: String,
 }
 
 fn default_open_settings() -> String {
@@ -116,6 +152,18 @@ fn default_pin_item() -> String {
 fn default_delete_item() -> String {
     "Ctrl+Backspace".to_string()
 }
+fn default_file_actions() -> String {
+    "Ctrl+K".to_string()
+}
+fn default_quick_preview() -> String {
+    "Alt+P".to_string()
+}
+fn default_stage_file() -> String {
+    "Alt+B".to_string()
+}
+fn default_merge_clipboard() -> String {
+    "Ctrl+M".to_string()
+}
 
 impl Default for AppHotkeys {
     fn default() -> Self {
@@ -129,6 +177,10 @@ impl Default for AppHotkeys {
             clear_query: default_clear_query(),
             pin_item: default_pin_item(),
             delete_item: default_delete_item(),
+            file_actions: default_file_actions(),
+            quick_preview: default_quick_preview(),
+            stage_file: default_stage_file(),
+            merge_clipboard: default_merge_clipboard(),
         }
     }
 }
@@ -170,6 +222,14 @@ pub struct PrefixConfig {
     pub bookmarks: String,
     #[serde(default = "default_prefix_calendar")]
     pub calendar: String,
+    #[serde(default = "default_prefix_content_search")]
+    pub content_search: String,
+    #[serde(default = "default_prefix_spell")]
+    pub spell: String,
+    #[serde(default = "default_prefix_contacts")]
+    pub contacts: String,
+    #[serde(default = "default_prefix_terminal")]
+    pub terminal: String,
     #[serde(default = "default_prefix_settings")]
     pub settings: String,
 }
@@ -225,6 +285,18 @@ fn default_prefix_bookmarks() -> String {
 fn default_prefix_calendar() -> String {
     "cal".to_string()
 }
+fn default_prefix_content_search() -> String {
+    "in".to_string()
+}
+fn default_prefix_spell() -> String {
+    "spell".to_string()
+}
+fn default_prefix_contacts() -> String {
+    "ct".to_string()
+}
+fn default_prefix_terminal() -> String {
+    ">".to_string()
+}
 fn default_prefix_settings() -> String {
     ",".to_string()
 }
@@ -249,6 +321,10 @@ impl Default for PrefixConfig {
             dictionary: default_prefix_dictionary(),
             bookmarks: default_prefix_bookmarks(),
             calendar: default_prefix_calendar(),
+            content_search: default_prefix_content_search(),
+            spell: default_prefix_spell(),
+            contacts: default_prefix_contacts(),
+            terminal: default_prefix_terminal(),
             settings: default_prefix_settings(),
         }
     }
@@ -263,6 +339,9 @@ pub struct ClipboardPrefs {
     pub max_items: usize,
     #[serde(default = "default_true")]
     pub ignore_sensitive: bool,
+    /// 0 = Forever; otherwise prune non-pinned entries older than N days (1, 7, 30).
+    #[serde(default)]
+    pub retention_days: u32,
 }
 
 fn default_true() -> bool {
@@ -278,8 +357,19 @@ impl Default for ClipboardPrefs {
             enabled: true,
             max_items: default_max_clipboard_items(),
             ignore_sensitive: true,
+            retention_days: 0,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ContactsSource {
+    #[default]
+    Auto,
+    Evolution,
+    Thunderbird,
+    Custom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -335,6 +425,8 @@ pub struct AppConfig {
     pub aliases: Vec<CommandAlias>,
     #[serde(default = "default_web_bangs")]
     pub web_bangs: Vec<WebBang>,
+    #[serde(default = "default_fallback_searches")]
+    pub fallback_searches: Vec<FallbackSearch>,
     #[serde(default)]
     pub hotkeys: AppHotkeys,
     #[serde(default)]
@@ -358,6 +450,10 @@ pub struct AppConfig {
     #[serde(default)]
     pub calendar_ics_path: String,
     #[serde(default)]
+    pub contacts_source: ContactsSource,
+    #[serde(default)]
+    pub contacts_custom_path: String,
+    #[serde(default)]
     pub flight_provider: FlightProvider,
     #[serde(default = "default_gemini_model")]
     pub gemini_model: String,
@@ -368,6 +464,7 @@ impl Default for AppConfig {
         Self {
             aliases: Vec::new(),
             web_bangs: default_web_bangs(),
+            fallback_searches: default_fallback_searches(),
             hotkeys: AppHotkeys::default(),
             prefixes: PrefixConfig::default(),
             clipboard: ClipboardPrefs::default(),
@@ -379,6 +476,8 @@ impl Default for AppConfig {
             monorail_stripe: MonorailStripe::default(),
             show_zero_query_home: true,
             calendar_ics_path: String::new(),
+            contacts_source: ContactsSource::default(),
+            contacts_custom_path: String::new(),
             flight_provider: FlightProvider::default(),
             gemini_model: default_gemini_model(),
         }
@@ -440,6 +539,29 @@ impl AppConfig {
             })
             .collect();
 
+        self.fallback_searches = self
+            .fallback_searches
+            .into_iter()
+            .filter_map(|mut fb| {
+                fb.name = fb.name.trim().to_string();
+                fb.url_template = fb.url_template.trim().to_string();
+                let valid_scheme = fb.url_template.starts_with("https://")
+                    || fb.url_template.starts_with("http://");
+                let has_bad_chars = fb
+                    .url_template
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace());
+                if fb.name.is_empty() || !valid_scheme || has_bad_chars {
+                    return None;
+                }
+                if fb.id.trim().is_empty() {
+                    fb.id = format!("fallback:{}", fb.name.to_lowercase().replace(' ', "-"));
+                }
+                Some(fb)
+            })
+            .take(5)
+            .collect();
+
         sanitize_non_empty(&mut self.hotkeys.open_settings, &defaults.hotkeys.open_settings);
         sanitize_non_empty(&mut self.hotkeys.ask_gemini, &defaults.hotkeys.ask_gemini);
         sanitize_non_empty(&mut self.hotkeys.copy_response, &defaults.hotkeys.copy_response);
@@ -455,6 +577,10 @@ impl AppConfig {
         sanitize_non_empty(&mut self.hotkeys.clear_query, &defaults.hotkeys.clear_query);
         sanitize_non_empty(&mut self.hotkeys.pin_item, &defaults.hotkeys.pin_item);
         sanitize_non_empty(&mut self.hotkeys.delete_item, &defaults.hotkeys.delete_item);
+        sanitize_non_empty(&mut self.hotkeys.file_actions, &defaults.hotkeys.file_actions);
+        sanitize_non_empty(&mut self.hotkeys.quick_preview, &defaults.hotkeys.quick_preview);
+        sanitize_non_empty(&mut self.hotkeys.stage_file, &defaults.hotkeys.stage_file);
+        sanitize_non_empty(&mut self.hotkeys.merge_clipboard, &defaults.hotkeys.merge_clipboard);
 
         sanitize_prefix(&mut self.prefixes.gemini, &defaults.prefixes.gemini);
         sanitize_prefix(&mut self.prefixes.todoist_add, &defaults.prefixes.todoist_add);
@@ -473,12 +599,21 @@ impl AppConfig {
         sanitize_prefix(&mut self.prefixes.dictionary, &defaults.prefixes.dictionary);
         sanitize_prefix(&mut self.prefixes.bookmarks, &defaults.prefixes.bookmarks);
         sanitize_prefix(&mut self.prefixes.calendar, &defaults.prefixes.calendar);
+        sanitize_prefix(&mut self.prefixes.content_search, &defaults.prefixes.content_search);
+        sanitize_prefix(&mut self.prefixes.spell, &defaults.prefixes.spell);
+        sanitize_prefix(&mut self.prefixes.contacts, &defaults.prefixes.contacts);
+        sanitize_prefix(&mut self.prefixes.terminal, &defaults.prefixes.terminal);
         sanitize_prefix(&mut self.prefixes.settings, &defaults.prefixes.settings);
 
         self.clipboard.max_items = self.clipboard.max_items.clamp(10, 500);
+        self.clipboard.retention_days = match self.clipboard.retention_days {
+            0 | 1 | 7 | 30 => self.clipboard.retention_days,
+            other => other.min(365),
+        };
         sanitize_non_empty(&mut self.notes_path, &defaults.notes_path);
         self.weather_city = self.weather_city.trim().to_string();
         self.calendar_ics_path = self.calendar_ics_path.trim().to_string();
+        self.contacts_custom_path = self.contacts_custom_path.trim().to_string();
         sanitize_model_name(&mut self.gemini_model, &defaults.gemini_model);
 
         self

@@ -31,6 +31,36 @@ function detectBadge(
       tone: 'text-epcot-emerald border-epcot-emerald/40 bg-emerald-400/12',
     };
   }
+  if (trimmed === '~' || start.startsWith('~/') || start.startsWith('/')) {
+    return {
+      label: 'FILES',
+      tone: 'text-epcot-cyan border-epcot-cyan/45 bg-epcot-cyan/12',
+    };
+  }
+  if (matchesPrefixToken(start, trimmed, prefixes.contentSearch)) {
+    return {
+      label: 'CONTENT',
+      tone: 'text-epcot-cyan border-epcot-cyan/45 bg-epcot-cyan/12',
+    };
+  }
+  if (matchesPrefixToken(start, trimmed, prefixes.spell)) {
+    return {
+      label: 'SPELL',
+      tone: 'text-epcot-lavender border-epcot-lavender/40 bg-epcot-violet/15',
+    };
+  }
+  if (matchesPrefixToken(start, trimmed, prefixes.contacts)) {
+    return {
+      label: 'CONTACTS',
+      tone: 'text-epcot-cyan border-epcot-cyan/45 bg-epcot-cyan/12',
+    };
+  }
+  if (matchesPrefixToken(start, trimmed, prefixes.terminal)) {
+    return {
+      label: 'SHELL',
+      tone: 'text-amber-300 border-amber-400/40 bg-amber-400/12',
+    };
+  }
   if (matchesPrefixToken(start, trimmed, prefixes.settings)) {
     return {
       label: 'SETTINGS',

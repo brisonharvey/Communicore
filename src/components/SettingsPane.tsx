@@ -3,6 +3,8 @@ import type {
   AppConfig,
   AppHotkeys,
   CommandAlias,
+  ContactsSource,
+  FallbackSearch,
   FlightProvider,
   MonorailStripe,
   PrefixConfig,
@@ -37,6 +39,10 @@ const HOTKEY_FIELDS: Array<{ key: keyof AppHotkeys; label: string; hint: string 
   { key: 'clearQuery', label: 'Clear Input', hint: 'Reset search bar' },
   { key: 'pinItem', label: 'Pin Item', hint: 'Pin clipboard entry' },
   { key: 'deleteItem', label: 'Delete Item', hint: 'Remove clipboard/flight entry' },
+  { key: 'fileActions', label: 'File Actions', hint: 'Open Universal File Actions' },
+  { key: 'quickPreview', label: 'Quick Preview', hint: 'Preview selected file' },
+  { key: 'stageFile', label: 'Stage File', hint: 'Toggle file in batch buffer' },
+  { key: 'mergeClipboard', label: 'Merge Clipboard', hint: 'Append entry to latest clip' },
 ];
 
 const PREFIX_FIELDS: Array<{ key: keyof PrefixConfig; label: string }> = [
@@ -57,6 +63,10 @@ const PREFIX_FIELDS: Array<{ key: keyof PrefixConfig; label: string }> = [
   { key: 'dictionary', label: 'Dictionary' },
   { key: 'bookmarks', label: 'Browser Bookmarks' },
   { key: 'calendar', label: 'Calendar (.ics)' },
+  { key: 'contentSearch', label: 'File Content Search' },
+  { key: 'spell', label: 'Offline Spell Check' },
+  { key: 'contacts', label: 'Local Contacts' },
+  { key: 'terminal', label: 'Ghostty Command' },
   { key: 'settings', label: 'Open Settings' },
 ];
 
@@ -169,6 +179,10 @@ export function SettingsPane({
   const [newBangTrigger, setNewBangTrigger] = useState('');
   const [newBangName, setNewBangName] = useState('');
   const [newBangUrl, setNewBangUrl] = useState('');
+
+  // Fallback search form state
+  const [newFallbackName, setNewFallbackName] = useState('');
+  const [newFallbackUrl, setNewFallbackUrl] = useState('');
 
   // Hotkey recording state
   const [recordingKey, setRecordingKey] = useState<keyof AppHotkeys | null>(null);
@@ -329,6 +343,30 @@ export function SettingsPane({
   const handleRemoveBang = async (id: string) => {
     const webBangs = configRef.current.webBangs.filter((b) => b.id !== id);
     await persistPatch({ webBangs }, 'Removed web bang');
+  };
+
+  const handleAddFallback = async () => {
+    const name = newFallbackName.trim();
+    const urlTemplate = newFallbackUrl.trim();
+    const validScheme = urlTemplate.startsWith('https://') || urlTemplate.startsWith('http://');
+    if (!name || !validScheme || /\s/.test(urlTemplate) || !urlTemplate.includes('{query}')) {
+      showFeedback('Fallback needs a name and http(s):// URL with {query}');
+      return;
+    }
+    const entry: FallbackSearch = {
+      id: `fallback:${Date.now()}`,
+      name,
+      urlTemplate,
+    };
+    const fallbackSearches = [...configRef.current.fallbackSearches, entry].slice(0, 5);
+    setNewFallbackName('');
+    setNewFallbackUrl('');
+    await persistPatch({ fallbackSearches }, `Added fallback "${name}"`);
+  };
+
+  const handleRemoveFallback = async (id: string) => {
+    const fallbackSearches = configRef.current.fallbackSearches.filter((f) => f.id !== id);
+    await persistPatch({ fallbackSearches }, 'Removed fallback search');
   };
 
   const handleSaveSecretRow = async (service: keyof SecretStatuses) => {
@@ -584,6 +622,66 @@ export function SettingsPane({
                     <button
                       type="button"
                       onClick={() => void handleRemoveBang(bang.id)}
+                      className="px-2 py-0.5 rounded-md text-[10.5px] text-rose-300 bg-rose-500/10 border border-rose-400/25 hover:bg-rose-500/20 shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-epcot-ice/12 space-y-2">
+              <div className="epcot-title text-[10px] text-epcot-lavender">
+                FALLBACK WEB SEARCHES (WHEN NO LOCAL MATCH)
+              </div>
+              <div className="grid grid-cols-[136px_1fr_auto] gap-1.5 items-center">
+                <input
+                  type="text"
+                  value={newFallbackName}
+                  onChange={(e) => setNewFallbackName(e.target.value)}
+                  placeholder="Search GitHub"
+                  className="px-2 py-1.5 rounded-lg bg-black/40 border border-epcot-ice/20 text-white placeholder:text-epcot-muted/65 text-[11.5px] outline-none focus:border-epcot-cyan/60"
+                />
+                <input
+                  type="text"
+                  value={newFallbackUrl}
+                  onChange={(e) => setNewFallbackUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAddFallback();
+                    }
+                  }}
+                  placeholder="https://github.com/search?q={query}"
+                  className="px-2 py-1.5 rounded-lg bg-black/40 border border-epcot-ice/20 text-white placeholder:text-epcot-muted/65 font-mono text-[11px] outline-none focus:border-epcot-cyan/60"
+                />
+                <button
+                  type="button"
+                  disabled={saving || !newFallbackName.trim() || !newFallbackUrl.trim()}
+                  onClick={() => void handleAddFallback()}
+                  className="px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium bg-epcot-cyan/20 border border-epcot-cyan/45 text-epcot-cyan hover:bg-epcot-cyan/30 disabled:opacity-40"
+                >
+                  Add
+                </button>
+              </div>
+              <div className="space-y-1">
+                {draft.fallbackSearches.map((fb) => (
+                  <div
+                    key={fb.id}
+                    className="px-3 py-1.5 rounded-xl border border-epcot-ice/15 bg-slate-900/45 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-epcot-bright text-[11.5px] font-medium shrink-0">
+                        {fb.name}
+                      </span>
+                      <span className="text-epcot-muted font-mono text-[10.5px] truncate">
+                        {fb.urlTemplate}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveFallback(fb.id)}
                       className="px-2 py-0.5 rounded-md text-[10.5px] text-rose-300 bg-rose-500/10 border border-rose-400/25 hover:bg-rose-500/20 shrink-0"
                     >
                       Remove
@@ -935,6 +1033,53 @@ export function SettingsPane({
                     />
                   </label>
                 </div>
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-epcot-muted">Retention</span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Clipboard retention"
+                    className="inline-flex rounded-md bg-black/45 border border-epcot-ice/20 p-0.5 gap-0.5"
+                  >
+                    {(
+                      [
+                        [0, '∞'],
+                        [1, '1d'],
+                        [7, '7d'],
+                        [30, '30d'],
+                      ] as Array<[number, string]>
+                    ).map(([days, label]) => {
+                      const active = draft.clipboard.retentionDays === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={saving}
+                          onClick={() => {
+                            if (active) return;
+                            void persistPatch(
+                              {
+                                clipboard: {
+                                  ...configRef.current.clipboard,
+                                  retentionDays: days,
+                                },
+                              },
+                              days === 0 ? 'Clipboard retention: Forever' : `Clipboard retention: ${label}`
+                            );
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[10.5px] font-mono transition-colors ${
+                            active
+                              ? 'bg-epcot-cyan/25 text-white border border-epcot-cyan/45'
+                              : 'text-epcot-muted hover:text-white border border-transparent'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <p className="text-[10px] leading-snug text-epcot-muted/85">
                   Wayland note: external password-manager MIME hints aren&apos;t exposed; disable history while copying secrets outside Communicore.
                 </p>
@@ -1053,6 +1198,76 @@ export function SettingsPane({
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className="px-3 py-2.5 rounded-xl border border-epcot-ice/15 bg-slate-900/45 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="epcot-title text-[9.5px] text-epcot-emerald">
+                  LOCAL CONTACTS (`ct`)
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Contacts source"
+                  className="inline-flex rounded-md bg-black/45 border border-epcot-ice/20 p-0.5 gap-0.5"
+                >
+                  {(
+                    [
+                      ['auto', 'Auto'],
+                      ['evolution', 'Evolution'],
+                      ['thunderbird', 'Thunderbird'],
+                      ['custom', 'Other (.vcf)'],
+                    ] as Array<[ContactsSource, string]>
+                  ).map(([src, label]) => {
+                    const active = draft.contactsSource === src;
+                    return (
+                      <button
+                        key={src}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        disabled={saving}
+                        onClick={() => {
+                          if (active) return;
+                          void persistPatch({ contactsSource: src }, `Contacts source: ${label}`);
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10.5px] font-medium transition-colors ${
+                          active
+                            ? 'bg-epcot-emerald/20 text-white border border-epcot-emerald/45'
+                            : 'text-epcot-muted hover:text-white border border-transparent'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {draft.contactsSource === 'custom' || draft.contactsSource === 'auto' ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={draft.contactsCustomPath}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, contactsCustomPath: e.target.value }))
+                    }
+                    placeholder="Optional .vcf file or folder (e.g. ~/Contacts/contacts.vcf)"
+                    className="flex-1 min-w-0 px-2 py-1 rounded-md bg-black/45 border border-epcot-ice/20 font-mono text-[11px] text-white placeholder:text-epcot-muted/65 outline-none focus:border-epcot-cyan/60"
+                  />
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      void persistPatch(
+                        { contactsCustomPath: draft.contactsCustomPath },
+                        'Saved contacts .vcf path'
+                      )
+                    }
+                    className="px-2 py-1 rounded-md text-[11px] bg-epcot-cyan/20 border border-epcot-cyan/40 text-epcot-cyan hover:bg-epcot-cyan/30"
+                  >
+                    Save
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             <div className="px-3 py-2.5 rounded-xl border border-epcot-ice/15 bg-slate-900/45 space-y-2">
