@@ -60,6 +60,14 @@ export function ZeroQueryHome({
               <span className="text-[9.5px] font-mono text-epcot-muted group-hover:text-epcot-cyan shrink-0">
                 {idx + 1}
               </span>
+              {item.icon?.startsWith('data:image/') ? (
+                <img
+                  src={item.icon}
+                  alt=""
+                  draggable={false}
+                  className="w-3.5 h-3.5 object-contain rounded-[3px] shrink-0"
+                />
+              ) : null}
               <span className="text-[11.5px] font-medium text-epcot-text group-hover:text-white truncate">
                 {item.title}
               </span>

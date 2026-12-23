@@ -1,10 +1,13 @@
 use crate::types::{LauncherAction, LauncherActionType, LauncherCategory, LauncherItem};
-use std::collections::{HashMap, HashSet};
+use base64::Engine;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
+
+const MAX_ICON_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct DesktopApp {
@@ -23,6 +26,7 @@ pub struct DesktopApp {
 pub struct AppCache {
     apps: Arc<RwLock<Vec<DesktopApp>>>,
     by_id: Arc<RwLock<HashMap<String, DesktopApp>>>,
+    icon_cache: Arc<RwLock<HashMap<String, Option<String>>>>,
 }
 
 impl AppCache {
@@ -41,6 +45,34 @@ impl AppCache {
         }
     }
 
+    pub fn resolve_icon_cached(&self, icon_key: &str) -> Option<String> {
+        let trimmed = icon_key.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        if let Ok(guard) = self.icon_cache.read() {
+            if let Some(cached) = guard.get(trimmed) {
+                return cached.clone();
+            }
+        }
+
+        let resolved = resolve_icon_to_data_uri(trimmed);
+        if let Ok(mut guard) = self.icon_cache.write() {
+            guard.insert(trimmed.to_string(), resolved.clone());
+        }
+        resolved
+    }
+
+    pub fn icon_data_uri_for_app(&self, app_id: &str) -> Option<String> {
+        let icon_key = self
+            .by_id
+            .read()
+            .ok()?
+            .get(app_id)
+            .and_then(|app| app.icon.clone())?;
+        self.resolve_icon_cached(&icon_key)
+    }
+
     pub fn search(&self, query: &str, limit: usize) -> Vec<LauncherItem> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
@@ -48,40 +80,48 @@ impl AppCache {
         }
         let needle = trimmed.to_lowercase();
 
-        let guard = match self.apps.read() {
-            Ok(g) => g,
-            Err(_) => return Vec::new(),
+        let mut scored: Vec<(i32, DesktopApp)> = {
+            let guard = match self.apps.read() {
+                Ok(g) => g,
+                Err(_) => return Vec::new(),
+            };
+            guard
+                .iter()
+                .filter_map(|app| score_app(app, &needle).map(|score| (score, app.clone())))
+                .collect()
         };
 
-        let mut results: Vec<LauncherItem> = guard
-            .iter()
-            .filter_map(|app| {
-                let score = score_app(app, &needle)?;
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+        scored.truncate(limit);
+
+        scored
+            .into_iter()
+            .map(|(score, app)| {
                 let subtitle = app
                     .generic_name
                     .clone()
                     .or_else(|| app.comment.clone())
                     .filter(|s| !s.is_empty());
+                let icon = app
+                    .icon
+                    .as_deref()
+                    .and_then(|key| self.resolve_icon_cached(key));
 
-                Some(LauncherItem {
+                LauncherItem {
                     id: app.id.clone(),
                     category: LauncherCategory::App,
-                    title: app.name.clone(),
+                    title: app.name,
                     subtitle,
-                    icon: app.icon.clone(),
+                    icon,
                     score,
                     requires_confirm: None,
                     action: LauncherAction {
                         action_type: LauncherActionType::Execute,
-                        payload: app.id.clone(),
+                        payload: app.id,
                     },
-                })
+                }
             })
-            .collect();
-
-        results.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.title.cmp(&b.title)));
-        results.truncate(limit);
-        results
+            .collect()
     }
 
     pub fn launch_by_id(&self, id: &str) -> Result<(), String> {
@@ -532,6 +572,211 @@ fn launch_desktop_app(app: &DesktopApp) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|err| format!("Failed to launch {}: {err}", app.name))
+}
+
+fn active_icon_theme_name() -> Option<String> {
+    let output = Command::new("gsettings")
+        .arg("get")
+        .arg("org.gnome.desktop.interface")
+        .arg("icon-theme")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let raw = String::from_utf8_lossy(&output.stdout);
+    let cleaned = raw.trim().trim_matches('\'').trim_matches('"').trim();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned.to_string())
+    }
+}
+
+fn icon_theme_bases() -> Vec<PathBuf> {
+    let mut bases = Vec::new();
+    if let Some(home) = env::var_os("HOME") {
+        let home_path = PathBuf::from(home);
+        bases.push(home_path.join(".local/share/icons"));
+        bases.push(home_path.join(".icons"));
+        bases.push(home_path.join(".local/share/flatpak/exports/share/icons"));
+    }
+    bases.push(PathBuf::from("/var/lib/flatpak/exports/share/icons"));
+    bases.push(PathBuf::from("/usr/local/share/icons"));
+    bases.push(PathBuf::from("/usr/share/icons"));
+    bases.into_iter().filter(|p| p.is_dir()).collect()
+}
+
+fn read_theme_inherits(theme_dir: &Path) -> Vec<String> {
+    let index_path = theme_dir.join("index.theme");
+    let Ok(content) = fs::read_to_string(index_path) else {
+        return Vec::new();
+    };
+    let mut in_header = false;
+    for raw_line in content.lines() {
+        let line = raw_line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_header = line == "[Icon Theme]";
+            continue;
+        }
+        if !in_header {
+            continue;
+        }
+        if let Some((key, val)) = line.split_once('=') {
+            if key.trim() == "Inherits" {
+                return val
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .collect();
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn ordered_icon_search_dirs() -> &'static [PathBuf] {
+    static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    DIRS.get_or_init(|| {
+        let bases = icon_theme_bases();
+        let mut queue: VecDeque<String> = VecDeque::new();
+        if let Some(active) = active_icon_theme_name() {
+            queue.push_back(active);
+        }
+        for fallback in ["Adwaita", "Zorin", "hicolor"] {
+            queue.push_back(fallback.to_string());
+        }
+
+        let mut seen_themes = HashSet::new();
+        let mut themes = Vec::new();
+        while let Some(theme) = queue.pop_front() {
+            if themes.len() >= 14 || !seen_themes.insert(theme.clone()) {
+                continue;
+            }
+            for base in &bases {
+                let dir = base.join(&theme);
+                if dir.is_dir() {
+                    for parent in read_theme_inherits(&dir) {
+                        if !seen_themes.contains(&parent) {
+                            queue.push_back(parent);
+                        }
+                    }
+                }
+            }
+            themes.push(theme);
+        }
+
+        const SUBDIRS: &[&str] = &[
+            "apps/scalable",
+            "scalable/apps",
+            "apps/48",
+            "apps/64",
+            "apps/128",
+            "apps/32",
+            "48x48/apps",
+            "64x64/apps",
+            "128x128/apps",
+            "256x256/apps",
+            "32x32/apps",
+            "apps/48x48",
+            "apps/64x64",
+            "categories/scalable",
+            "scalable/categories",
+            "places/scalable",
+            "scalable/places",
+            "devices/scalable",
+            "scalable/devices",
+            "48x48/categories",
+            "48x48/places",
+            "48x48/devices",
+        ];
+
+        let mut dirs = Vec::new();
+        let mut seen_dirs = HashSet::new();
+        for theme in &themes {
+            for base in &bases {
+                let theme_root = base.join(theme);
+                if !theme_root.is_dir() {
+                    continue;
+                }
+                for sub in SUBDIRS {
+                    let cand = theme_root.join(sub);
+                    if cand.is_dir() && seen_dirs.insert(cand.clone()) {
+                        dirs.push(cand);
+                    }
+                }
+            }
+        }
+
+        let pixmaps = PathBuf::from("/usr/share/pixmaps");
+        if pixmaps.is_dir() {
+            dirs.push(pixmaps);
+        }
+        dirs
+    })
+}
+
+fn mime_for_icon_path(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "svg" => Some("image/svg+xml"),
+        "png" => Some("image/png"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn encode_icon_file(path: &Path) -> Option<String> {
+    let mime = mime_for_icon_path(path)?;
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_ICON_BYTES as u64 {
+        return None;
+    }
+    let bytes = fs::read(path).ok()?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Some(format!("data:{mime};base64,{b64}"))
+}
+
+fn resolve_icon_path(icon_key: &str) -> Option<PathBuf> {
+    let as_path = Path::new(icon_key);
+    if as_path.is_absolute() {
+        if as_path.is_file() && mime_for_icon_path(as_path).is_some() {
+            return Some(as_path.to_path_buf());
+        }
+        for ext in ["svg", "png", "webp"] {
+            let with_ext = PathBuf::from(format!("{icon_key}.{ext}"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
+        }
+        return None;
+    }
+
+    let has_supported_ext = mime_for_icon_path(as_path).is_some();
+    for dir in ordered_icon_search_dirs() {
+        if has_supported_ext {
+            let cand = dir.join(icon_key);
+            if cand.is_file() {
+                return Some(cand);
+            }
+        } else {
+            for ext in ["svg", "png", "webp"] {
+                let cand = dir.join(format!("{icon_key}.{ext}"));
+                if cand.is_file() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn resolve_icon_to_data_uri(icon_key: &str) -> Option<String> {
+    let path = resolve_icon_path(icon_key)?;
+    encode_icon_file(&path)
 }
 
 #[cfg(test)]

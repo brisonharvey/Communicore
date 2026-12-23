@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { LauncherCategory, LauncherItem } from '../types/commands';
 
 interface ResultItemProps {
@@ -212,6 +212,17 @@ function CategoryIcon({ category }: { category: LauncherCategory }) {
 export function ResultItem({ item, selected, onSelect, onExecute }: ResultItemProps) {
   const meta = CATEGORY_META[item.category];
   const isMath = item.category === 'math';
+  const [iconFailed, setIconFailed] = useState(false);
+
+  useEffect(() => {
+    setIconFailed(false);
+  }, [item.icon]);
+
+  const hasAppIcon =
+    !iconFailed &&
+    item.category === 'app' &&
+    typeof item.icon === 'string' &&
+    item.icon.startsWith('data:image/');
 
   return (
     <button
@@ -247,6 +258,14 @@ export function ResultItem({ item, selected, onSelect, onExecute }: ResultItemPr
             className="w-5 h-5 rounded-md border border-white/30 shadow-inner"
             style={{ backgroundColor: item.icon }}
             aria-hidden="true"
+          />
+        ) : hasAppIcon && item.icon ? (
+          <img
+            src={item.icon}
+            alt=""
+            draggable={false}
+            onError={() => setIconFailed(true)}
+            className="w-5 h-5 object-contain rounded-[4px]"
           />
         ) : (
           <CategoryIcon category={item.category} />

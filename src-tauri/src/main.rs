@@ -818,6 +818,11 @@ fn get_home_strip(
     weather_cache: State<'_, WeatherCache>,
 ) -> HomeStripData {
     let mut top_items = frecency.top_home_items(4);
+    for item in &mut top_items {
+        if item.category == LauncherCategory::App && item.icon.is_none() {
+            item.icon = app_cache.icon_data_uri_for_app(&item.id);
+        }
+    }
     if top_items.is_empty() {
         // Gentle first-run fallback before any frecency history exists
         for candidate in ["ghostty", "chrome", "files", "settings"] {
