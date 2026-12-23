@@ -378,6 +378,7 @@ fn search_local(
     frecency: State<'_, FrecencyStore>,
     config_state: State<'_, ConfigState>,
 ) -> SearchResponse {
+    app_cache.maybe_refresh_async();
     let config = config_state.snapshot();
     let svc = RouterServices {
         app_cache: &app_cache,
@@ -422,7 +423,11 @@ async fn search_plugin(
 ) -> Result<Vec<LauncherItem>, String> {
     let config = config_state.snapshot();
     let expanded = router::expand_query_with_config(&query, &config);
-    let Some(normalized) = router::route_plugin_query(&expanded, &config.prefixes) else {
+    let Some(normalized) = router::route_plugin_query_with_enabled(
+        &expanded,
+        &config.prefixes,
+        &config.enabled_plugins,
+    ) else {
         return Ok(Vec::new());
     };
     plugins.query_async(&normalized).await
@@ -519,7 +524,7 @@ async fn execute_item(
             }
             if item.category == LauncherCategory::Terminal {
                 if let Some(cmd_text) = item.action.payload.strip_prefix("terminal:run:") {
-                    let msg = files::run_in_ghostty_command(cmd_text)?;
+                    let msg = files::run_in_terminal_command(cmd_text, config_snapshot.preferred_terminal)?;
                     return Ok(ExecuteOutcome {
                         message: Some(msg),
                         keep_open: false,
@@ -558,6 +563,16 @@ async fn execute_item(
                 return Ok(ExecuteOutcome {
                     message: Some("Clipboard history cleared".to_string()),
                     keep_open: false,
+                    refresh_query: true,
+                    missing_secret: None,
+                });
+            }
+            if item.category == LauncherCategory::System && item.action.payload == "system:apps:reload" {
+                cache.load_now();
+                let count = cache.app_count();
+                return Ok(ExecuteOutcome {
+                    message: Some(format!("Reloaded {count} applications")),
+                    keep_open: true,
                     refresh_query: true,
                     missing_secret: None,
                 });
@@ -602,7 +617,7 @@ async fn execute_item(
             })
         }
         LauncherActionType::OpenInTerminal => {
-            let msg = files::open_in_ghostty(&item.action.payload)?;
+            let msg = files::open_in_terminal(&item.action.payload, config_snapshot.preferred_terminal)?;
             Ok(ExecuteOutcome {
                 message: Some(msg),
                 keep_open: false,
@@ -1077,10 +1092,28 @@ async fn pick_screen_color(
 }
 
 #[tauri::command]
-async fn open_in_ghostty(path: String) -> Result<String, String> {
-    tokio::task::spawn_blocking(move || files::open_in_ghostty(&path))
+async fn get_system_health() -> Result<commands::setup::SystemHealthReport, String> {
+    tokio::task::spawn_blocking(commands::setup::check_system_health)
         .await
-        .map_err(|err| format!("Failed to join Ghostty task: {err}"))?
+        .map_err(|err| format!("Failed to check system health: {err}"))
+}
+
+#[tauri::command]
+async fn bind_gnome_hotkey(shortcut: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || commands::setup::bind_gnome_hotkey(&shortcut))
+        .await
+        .map_err(|err| format!("Failed to bind GNOME hotkey: {err}"))?
+}
+
+#[tauri::command]
+async fn open_in_ghostty(
+    path: String,
+    config_state: State<'_, ConfigState>,
+) -> Result<String, String> {
+    let preferred = config_state.snapshot().preferred_terminal;
+    tokio::task::spawn_blocking(move || files::open_in_terminal(&path, preferred))
+        .await
+        .map_err(|err| format!("Failed to join terminal task: {err}"))?
 }
 
 #[tauri::command]
@@ -1295,6 +1328,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             hide_window,
             get_platform_info,
+            get_system_health,
+            bind_gnome_hotkey,
             get_home_strip,
             search_local,
             search_files,

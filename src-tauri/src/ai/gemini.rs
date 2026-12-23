@@ -14,8 +14,8 @@ use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const GEMINI_EVENT: &str = "communicore://gemini-event";
-const DEFAULT_GEMINI_MODEL: &str = "gemini-helium";
-const FALLBACK_GEMINI_MODEL: &str = "gemini-flash-latest";
+const DEFAULT_GEMINI_MODEL: &str = "gemini-flash-latest";
+const FALLBACK_GEMINI_MODEL: &str = "gemini-2.5-flash";
 
 fn gemini_http_client() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
@@ -839,7 +839,7 @@ mod tests {
             vec![ParsedPart::Text("Visible answer".to_string())]
         );
 
-        assert_eq!(DEFAULT_GEMINI_MODEL, "gemini-helium");
-        assert_eq!(FALLBACK_GEMINI_MODEL, "gemini-flash-latest");
+        assert_eq!(DEFAULT_GEMINI_MODEL, "gemini-flash-latest");
+        assert_eq!(FALLBACK_GEMINI_MODEL, "gemini-2.5-flash");
     }
 }

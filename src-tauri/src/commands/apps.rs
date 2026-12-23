@@ -5,7 +5,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
+use std::time::UNIX_EPOCH;
 
 const MAX_ICON_BYTES: usize = 256 * 1024;
 
@@ -27,10 +29,13 @@ pub struct AppCache {
     apps: Arc<RwLock<Vec<DesktopApp>>>,
     by_id: Arc<RwLock<HashMap<String, DesktopApp>>>,
     icon_cache: Arc<RwLock<HashMap<String, Option<String>>>>,
+    last_signature: Arc<RwLock<Vec<(PathBuf, u64)>>>,
+    refreshing: Arc<AtomicBool>,
 }
 
 impl AppCache {
     pub fn load_now(&self) {
+        let sig = compute_desktop_dirs_signature(&desktop_search_dirs());
         let scanned = scan_desktop_applications();
         let map: HashMap<String, DesktopApp> = scanned
             .iter()
@@ -43,6 +48,39 @@ impl AppCache {
         if let Ok(mut guard) = self.by_id.write() {
             *guard = map;
         }
+        if let Ok(mut guard) = self.last_signature.write() {
+            *guard = sig;
+        }
+    }
+
+    /// Cheaply checks XDG desktop directory mtimes and spawns a non-blocking
+    /// background refresh if applications were installed or removed.
+    pub fn maybe_refresh_async(&self) {
+        let current = compute_desktop_dirs_signature(&desktop_search_dirs());
+        let changed = self
+            .last_signature
+            .read()
+            .map(|prev| *prev != current)
+            .unwrap_or(true);
+        if !changed {
+            return;
+        }
+        if self
+            .refreshing
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+        let cache = self.clone();
+        std::thread::spawn(move || {
+            cache.load_now();
+            cache.refreshing.store(false, Ordering::SeqCst);
+        });
+    }
+
+    pub fn app_count(&self) -> usize {
+        self.apps.read().map(|g| g.len()).unwrap_or(0)
     }
 
     pub fn resolve_icon_cached(&self, icon_key: &str) -> Option<String> {
@@ -135,6 +173,20 @@ impl AppCache {
 
         launch_desktop_app(&app)
     }
+}
+
+fn compute_desktop_dirs_signature(dirs: &[PathBuf]) -> Vec<(PathBuf, u64)> {
+    dirs.iter()
+        .map(|dir| {
+            let stamp = fs::metadata(dir)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            (dir.clone(), stamp)
+        })
+        .collect()
 }
 
 fn desktop_search_dirs() -> Vec<PathBuf> {

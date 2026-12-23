@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Communicore",
   "mainBinaryName": "communicore",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "identifier": "io.communicore.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -39,10 +39,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb"],
+    "targets": ["deb", "appimage"],
     "category": "Utility",
-    "shortDescription": "Fast, keyboard-first Wayland desktop command palette for Zorin OS",
-    "longDescription": "Communicore unifies zero-latency local search (apps, files, math, whitelisted Linux system controls), GNOME Keyring-backed Gemini streaming & intent routing, and modular Todoist and Spotify plugins.",
+    "shortDescription": "Fast, keyboard-first Wayland desktop command palette for Linux",
+    "longDescription": "Communicore is a keyboard-first, Wayland-friendly desktop command palette unifying zero-latency local search (apps, files, content search, math, unit/currency conversions, safe Linux system controls, clipboard history) with optional GNOME Keyring-backed plugins (Gemini, Todoist, Spotify, Bitwarden, Flights, Weather, Dictionary).",
     "publisher": "Communicore",
     "icon": [
       "icons/32x32.png",

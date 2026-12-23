@@ -410,12 +410,62 @@ pub enum WeatherUnit {
     Celsius,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PreferredTerminal {
+    #[default]
+    Auto,
+    Ghostty,
+    GnomeTerminal,
+    Kgx,
+    Kitty,
+    Alacritty,
+    Wezterm,
+    XTerminalEmulator,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnabledPlugins {
+    #[serde(default = "default_true")]
+    pub spotify: bool,
+    #[serde(default = "default_true")]
+    pub weather: bool,
+    #[serde(default = "default_true")]
+    pub dictionary: bool,
+    #[serde(default)]
+    pub gemini: bool,
+    #[serde(default)]
+    pub todoist: bool,
+    #[serde(default)]
+    pub bitwarden: bool,
+    #[serde(default)]
+    pub flights: bool,
+    #[serde(default)]
+    pub disney: bool,
+}
+
+impl Default for EnabledPlugins {
+    fn default() -> Self {
+        Self {
+            spotify: true,
+            weather: true,
+            dictionary: true,
+            gemini: false,
+            todoist: false,
+            bitwarden: false,
+            flights: false,
+            disney: false,
+        }
+    }
+}
+
 fn default_notes_path() -> String {
     "~/Notes/inbox.md".to_string()
 }
 
 fn default_gemini_model() -> String {
-    "gemini-helium".to_string()
+    "gemini-flash-latest".to_string()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -457,6 +507,12 @@ pub struct AppConfig {
     pub flight_provider: FlightProvider,
     #[serde(default = "default_gemini_model")]
     pub gemini_model: String,
+    #[serde(default)]
+    pub preferred_terminal: PreferredTerminal,
+    #[serde(default)]
+    pub enabled_plugins: EnabledPlugins,
+    #[serde(default)]
+    pub onboarding_completed: bool,
 }
 
 impl Default for AppConfig {
@@ -480,6 +536,9 @@ impl Default for AppConfig {
             contacts_custom_path: String::new(),
             flight_provider: FlightProvider::default(),
             gemini_model: default_gemini_model(),
+            preferred_terminal: PreferredTerminal::default(),
+            enabled_plugins: EnabledPlugins::default(),
+            onboarding_completed: false,
         }
     }
 }
@@ -740,7 +799,26 @@ pub fn load_config_from(path: &Path) -> AppConfig {
         return AppConfig::default();
     };
     match serde_json::from_str::<AppConfig>(&raw) {
-        Ok(cfg) => cfg.sanitize(),
+        Ok(mut cfg) => {
+            // Smooth migration for existing pre-1.0 users upgrading from v0.6:
+            // preserve previously active plugins and skip forced first-run wizard.
+            if !raw.contains("\"onboardingCompleted\"") {
+                cfg.onboarding_completed = true;
+            }
+            if !raw.contains("\"enabledPlugins\"") {
+                cfg.enabled_plugins = EnabledPlugins {
+                    spotify: true,
+                    weather: true,
+                    dictionary: true,
+                    gemini: true,
+                    todoist: true,
+                    bitwarden: true,
+                    flights: true,
+                    disney: true,
+                };
+            }
+            cfg.sanitize()
+        }
         Err(err) => {
             let bak = path.with_extension("json.bak");
             let _ = fs::copy(path, &bak);

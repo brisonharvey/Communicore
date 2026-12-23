@@ -27,7 +27,7 @@ pub fn evaluate_math(raw_query: &str) -> Option<LauncherItem> {
     }
 
     let normalized = preprocess_expression(expr_raw);
-    let value = meval::eval_str(&normalized).ok()?;
+    let value = eval_expr(&normalized).ok()?;
 
     if !value.is_finite() {
         return None;
@@ -128,6 +128,212 @@ fn format_number(value: f64) -> String {
     } else {
         let s = format!("{rounded:.10}");
         s.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+/// Zero-dependency recursive-descent evaluator for standard arithmetic, powers,
+/// parentheses, `pi`/`e` constants, and common math functions.
+fn eval_expr(input: &str) -> Result<f64, String> {
+    let mut parser = MathParser::new(input);
+    let value = parser.parse_additive()?;
+    parser.skip_ws();
+    if parser.pos < parser.bytes.len() {
+        return Err(format!("Unexpected token at byte {}", parser.pos));
+    }
+    Ok(value)
+}
+
+struct MathParser<'a> {
+    src: &'a str,
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> MathParser<'a> {
+    fn new(src: &'a str) -> Self {
+        Self {
+            src,
+            bytes: src.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        self.skip_ws();
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn parse_additive(&mut self) -> Result<f64, String> {
+        let mut lhs = self.parse_multiplicative()?;
+        while let Some(op) = self.peek() {
+            match op {
+                b'+' => {
+                    self.pos += 1;
+                    lhs += self.parse_multiplicative()?;
+                }
+                b'-' => {
+                    self.pos += 1;
+                    lhs -= self.parse_multiplicative()?;
+                }
+                _ => break,
+            }
+        }
+        Ok(lhs)
+    }
+
+    fn parse_multiplicative(&mut self) -> Result<f64, String> {
+        let mut lhs = self.parse_power()?;
+        while let Some(op) = self.peek() {
+            match op {
+                b'*' => {
+                    self.pos += 1;
+                    lhs *= self.parse_power()?;
+                }
+                b'/' => {
+                    self.pos += 1;
+                    let rhs = self.parse_power()?;
+                    if rhs == 0.0 {
+                        return Err("Division by zero".to_string());
+                    }
+                    lhs /= rhs;
+                }
+                b'%' => {
+                    self.pos += 1;
+                    let rhs = self.parse_power()?;
+                    if rhs == 0.0 {
+                        return Err("Modulo by zero".to_string());
+                    }
+                    lhs %= rhs;
+                }
+                _ => break,
+            }
+        }
+        Ok(lhs)
+    }
+
+    fn parse_power(&mut self) -> Result<f64, String> {
+        let base = self.parse_unary()?;
+        if self.peek() == Some(b'^') {
+            self.pos += 1;
+            let exp = self.parse_power()?;
+            return Ok(base.powf(exp));
+        }
+        Ok(base)
+    }
+
+    fn parse_unary(&mut self) -> Result<f64, String> {
+        match self.peek() {
+            Some(b'+') => {
+                self.pos += 1;
+                self.parse_unary()
+            }
+            Some(b'-') => {
+                self.pos += 1;
+                Ok(-self.parse_unary()?)
+            }
+            _ => self.parse_primary(),
+        }
+    }
+
+    fn parse_primary(&mut self) -> Result<f64, String> {
+        match self.peek() {
+            Some(b'(') => {
+                self.pos += 1;
+                let val = self.parse_additive()?;
+                if self.peek() != Some(b')') {
+                    return Err("Missing closing parenthesis".to_string());
+                }
+                self.pos += 1;
+                Ok(val)
+            }
+            Some(b) if b.is_ascii_digit() || b == b'.' => self.parse_number(),
+            Some(b) if b.is_ascii_alphabetic() => self.parse_ident_or_call(),
+            _ => Err("Expected expression".to_string()),
+        }
+    }
+
+    fn parse_number(&mut self) -> Result<f64, String> {
+        self.skip_ws();
+        let start = self.pos;
+        let mut seen_dot = false;
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b.is_ascii_digit() {
+                self.pos += 1;
+            } else if b == b'.' && !seen_dot {
+                seen_dot = true;
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        if self.pos < self.bytes.len() && matches!(self.bytes[self.pos], b'e' | b'E') {
+            let save = self.pos;
+            self.pos += 1;
+            if self.pos < self.bytes.len() && matches!(self.bytes[self.pos], b'+' | b'-') {
+                self.pos += 1;
+            }
+            let exp_start = self.pos;
+            while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_digit() {
+                self.pos += 1;
+            }
+            if self.pos == exp_start {
+                self.pos = save;
+            }
+        }
+        self.src[start..self.pos]
+            .parse::<f64>()
+            .map_err(|_| "Invalid number".to_string())
+    }
+
+    fn parse_ident_or_call(&mut self) -> Result<f64, String> {
+        self.skip_ws();
+        let start = self.pos;
+        while self.pos < self.bytes.len()
+            && (self.bytes[self.pos].is_ascii_alphanumeric() || self.bytes[self.pos] == b'_')
+        {
+            self.pos += 1;
+        }
+        let ident = self.src[start..self.pos].to_ascii_lowercase();
+        if self.peek() == Some(b'(') {
+            self.pos += 1;
+            let arg = self.parse_additive()?;
+            if self.peek() != Some(b')') {
+                return Err(format!("Missing closing ')' for {ident}"));
+            }
+            self.pos += 1;
+            let out = match ident.as_str() {
+                "sqrt" => arg.sqrt(),
+                "abs" => arg.abs(),
+                "sin" => arg.sin(),
+                "cos" => arg.cos(),
+                "tan" => arg.tan(),
+                "asin" => arg.asin(),
+                "acos" => arg.acos(),
+                "atan" => arg.atan(),
+                "ln" => arg.ln(),
+                "log" | "log10" => arg.log10(),
+                "log2" => arg.log2(),
+                "exp" => arg.exp(),
+                "floor" => arg.floor(),
+                "ceil" => arg.ceil(),
+                "round" => arg.round(),
+                _ => return Err(format!("Unknown function: {ident}")),
+            };
+            Ok(out)
+        } else {
+            match ident.as_str() {
+                "pi" => Ok(std::f64::consts::PI),
+                "e" => Ok(std::f64::consts::E),
+                _ => Err(format!("Unknown identifier: {ident}")),
+            }
+        }
     }
 }
 

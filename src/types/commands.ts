@@ -79,6 +79,26 @@ export interface PlatformInfo {
   socketPath: string;
 }
 
+export interface ToolCheck {
+  id: string;
+  name: string;
+  purpose: string;
+  installed: boolean;
+  resolvedPath?: string;
+  aptPackage: string;
+}
+
+export interface SystemHealthReport {
+  desktop: string;
+  sessionType: string;
+  isGnome: boolean;
+  hotkeyBound: boolean;
+  hotkeyBinding?: string;
+  detectedTerminal?: string;
+  tools: ToolCheck[];
+  installHint?: string;
+}
+
 export type GeminiStreamEvent =
   | { kind: 'start'; requestId: number; prompt: string; model: string }
   | { kind: 'chunk'; requestId: number; text: string }
@@ -199,6 +219,27 @@ export type MonorailStripe = 'coral' | 'lime' | 'teal' | 'gold' | 'blue';
 
 export type FlightProvider = 'airlabs' | 'flightaware';
 
+export type PreferredTerminal =
+  | 'auto'
+  | 'ghostty'
+  | 'gnome_terminal'
+  | 'kgx'
+  | 'kitty'
+  | 'alacritty'
+  | 'wezterm'
+  | 'x_terminal_emulator';
+
+export interface EnabledPlugins {
+  spotify: boolean;
+  weather: boolean;
+  dictionary: boolean;
+  gemini: boolean;
+  todoist: boolean;
+  bitwarden: boolean;
+  flights: boolean;
+  disney: boolean;
+}
+
 export interface AppConfig {
   aliases: CommandAlias[];
   webBangs: WebBang[];
@@ -218,6 +259,9 @@ export interface AppConfig {
   contactsCustomPath: string;
   flightProvider: FlightProvider;
   geminiModel: string;
+  preferredTerminal: PreferredTerminal;
+  enabledPlugins: EnabledPlugins;
+  onboardingCompleted: boolean;
 }
 
 export interface SecretStatuses {
@@ -408,5 +452,17 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   contactsSource: 'auto',
   contactsCustomPath: '',
   flightProvider: 'airlabs',
-  geminiModel: 'gemini-helium',
+  geminiModel: 'gemini-flash-latest',
+  preferredTerminal: 'auto',
+  enabledPlugins: {
+    spotify: true,
+    weather: true,
+    dictionary: true,
+    gemini: false,
+    todoist: false,
+    bitwarden: false,
+    flights: false,
+    disney: false,
+  },
+  onboardingCompleted: false,
 };

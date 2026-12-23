@@ -14,8 +14,9 @@ import type {
   WebBang,
 } from '../types/commands';
 import { formatKeycapLabel, recordHotkeyFromEvent } from '../utils/hotkeys';
+import { DiagnosticsTab } from './settings/DiagnosticsTab';
 
-type SettingsTab = 'aliases' | 'hotkeys' | 'integrations';
+type SettingsTab = 'aliases' | 'hotkeys' | 'integrations' | 'system';
 
 interface SettingsPaneProps {
   config: AppConfig;
@@ -26,6 +27,9 @@ interface SettingsPaneProps {
   onImportConfig: (rawJson: string) => Promise<AppConfig>;
   onSaveSecret: (service: keyof SecretStatuses, value: string) => Promise<void>;
   onDeleteSecret: (service: keyof SecretStatuses) => Promise<void>;
+  onOpenWizard?: () => void;
+  onOpenHelp?: () => void;
+  onCopyText?: (text: string, label: string) => void;
   onClose: () => void;
 }
 
@@ -159,6 +163,9 @@ export function SettingsPane({
   onImportConfig,
   onSaveSecret,
   onDeleteSecret,
+  onOpenWizard,
+  onOpenHelp,
+  onCopyText,
   onClose,
 }: SettingsPaneProps) {
   const [tab, setTab] = useState<SettingsTab>('aliases');
@@ -425,6 +432,7 @@ export function SettingsPane({
                   ['aliases', 'Aliases & Bangs'],
                   ['hotkeys', 'Hotkeys & Prefixes'],
                   ['integrations', 'Utilities & Keys'],
+                  ['system', 'Plugins & Health'],
                 ] as Array<[SettingsTab, string]>
               ).map(([id, label]) => (
                 <button
@@ -1431,6 +1439,15 @@ export function SettingsPane({
               })}
             </div>
           </>
+        ) : tab === 'system' ? (
+          <DiagnosticsTab
+            draft={draft}
+            saving={saving}
+            onPersistPatch={persistPatch}
+            onOpenWizard={() => onOpenWizard?.()}
+            onOpenHelp={() => onOpenHelp?.()}
+            onCopyText={(text, label) => onCopyText?.(text, label)}
+          />
         ) : null}
       </div>
 

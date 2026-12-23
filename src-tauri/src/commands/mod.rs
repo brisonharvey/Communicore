@@ -13,6 +13,7 @@ pub mod files;
 pub mod frecency;
 pub mod math;
 pub mod notes;
+pub mod setup;
 pub mod spell;
 pub mod system;
 pub mod timers;

@@ -206,18 +206,83 @@ pub fn reveal_path(path_str: &str) -> Result<(), String> {
         return Err(format!("Path does not exist: {path_str}"));
     }
 
-    Command::new("nautilus")
-        .arg("--select")
-        .arg(path)
+    // Try common Linux file managers with item selection first.
+    let managers: &[(&str, &[&str])] = &[
+        ("nautilus", &["--select"]),
+        ("dolphin", &["--select"]),
+        ("nemo", &[]),
+        ("thunar", &[]),
+    ];
+
+    let mut last_err = String::new();
+    for (bin, flags) in managers {
+        match Command::new(bin)
+            .args(*flags)
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(_) => return Ok(()),
+            Err(err) => last_err = err.to_string(),
+        }
+    }
+
+    // Graceful distro fallback: open parent directory with xdg-open.
+    let target_dir = if path.is_dir() {
+        path
+    } else {
+        path.parent().unwrap_or(path)
+    };
+    Command::new("xdg-open")
+        .arg(target_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|err| format!("Failed to reveal in Nautilus: {err}"))
+        .map_err(|err| format!("Failed to reveal path ({last_err}; xdg-open: {err})"))
 }
 
-pub fn open_in_ghostty(path_str: &str) -> Result<String, String> {
+pub fn terminal_candidates(preferred: crate::config::PreferredTerminal) -> Vec<&'static str> {
+    use crate::config::PreferredTerminal as T;
+    let defaults = [
+        "ghostty",
+        "/snap/bin/ghostty",
+        "kgx",
+        "gnome-terminal",
+        "kitty",
+        "alacritty",
+        "wezterm",
+        "x-terminal-emulator",
+    ];
+    let first: &[&'static str] = match preferred {
+        T::Auto => &[],
+        T::Ghostty => &["ghostty", "/snap/bin/ghostty"],
+        T::GnomeTerminal => &["gnome-terminal"],
+        T::Kgx => &["kgx"],
+        T::Kitty => &["kitty"],
+        T::Alacritty => &["alacritty"],
+        T::Wezterm => &["wezterm"],
+        T::XTerminalEmulator => &["x-terminal-emulator"],
+    };
+    let mut out = Vec::with_capacity(defaults.len() + 2);
+    for &b in first {
+        out.push(b);
+    }
+    for &b in &defaults {
+        if !out.contains(&b) {
+            out.push(b);
+        }
+    }
+    out
+}
+
+pub fn open_in_terminal(
+    path_str: &str,
+    preferred: crate::config::PreferredTerminal,
+) -> Result<String, String> {
     let path = Path::new(path_str);
     if !path.exists() {
         return Err(format!("Path does not exist: {path_str}"));
@@ -232,12 +297,27 @@ pub fn open_in_ghostty(path_str: &str) -> Result<String, String> {
     };
 
     let dir_str = target_dir.to_string_lossy();
-    let working_dir_arg = format!("--working-directory={dir_str}");
+    let display_name = target_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| dir_str.to_string());
 
     let mut last_err = String::new();
-    for bin in ["ghostty", "/snap/bin/ghostty"] {
-        match Command::new(bin)
-            .arg(&working_dir_arg)
+    for bin in terminal_candidates(preferred) {
+        let mut cmd = Command::new(bin);
+        match bin {
+            "ghostty" | "/snap/bin/ghostty" | "gnome-terminal" | "kgx" | "alacritty" => {
+                cmd.arg(format!("--working-directory={dir_str}"));
+            }
+            "kitty" => {
+                cmd.arg("--directory").arg(target_dir);
+            }
+            "wezterm" => {
+                cmd.arg("start").arg("--cwd").arg(target_dir);
+            }
+            _ => {}
+        }
+        match cmd
             .current_dir(target_dir)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -245,19 +325,17 @@ pub fn open_in_ghostty(path_str: &str) -> Result<String, String> {
             .spawn()
         {
             Ok(_) => {
-                let display_name = target_dir
+                let label = Path::new(bin)
                     .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_else(|| dir_str.to_string());
-                return Ok(format!("Opened {display_name} in Ghostty"));
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(bin);
+                return Ok(format!("Opened {display_name} in {label}"));
             }
-            Err(err) => {
-                last_err = err.to_string();
-            }
+            Err(err) => last_err = err.to_string(),
         }
     }
 
-    Err(format!("Failed to launch Ghostty: {last_err}"))
+    Err(format!("Failed to launch terminal: {last_err}"))
 }
 
 pub fn validate_external_url(url: &str) -> Result<&str, String> {
@@ -830,25 +908,47 @@ pub fn preview_file(path_str: &str) -> Result<FilePreviewData, String> {
     })
 }
 
-/// Tokenizes a user-typed terminal command without invoking `sh -c` and launches it in Ghostty.
-pub fn run_in_ghostty_command(raw_cmd: &str) -> Result<String, String> {
+/// Tokenizes a user-typed terminal command without invoking `sh -c` and launches it
+/// in the user's preferred (or auto-detected) terminal emulator.
+pub fn run_in_terminal_command(
+    raw_cmd: &str,
+    preferred: crate::config::PreferredTerminal,
+) -> Result<String, String> {
     let tokens = split_command_tokens(raw_cmd);
     let (program, args) = tokens
         .split_first()
-        .ok_or_else(|| "Enter a command to run in Ghostty.".to_string())?;
+        .ok_or_else(|| "Enter a command to run in terminal.".to_string())?;
 
     let mut last_err = String::new();
-    for bin in ["ghostty", "/snap/bin/ghostty", "x-terminal-emulator"] {
-        match Command::new(bin)
-            .arg("-e")
-            .arg(program)
-            .args(args)
+    for bin in terminal_candidates(preferred) {
+        let mut cmd = Command::new(bin);
+        match bin {
+            "gnome-terminal" | "wezterm" => {
+                if bin == "wezterm" {
+                    cmd.arg("start");
+                }
+                cmd.arg("--").arg(program).args(args);
+            }
+            "kitty" => {
+                cmd.arg(program).args(args);
+            }
+            _ => {
+                cmd.arg("-e").arg(program).args(args);
+            }
+        }
+        match cmd
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
         {
-            Ok(_) => return Ok(format!("Launched `{program}` in Ghostty")),
+            Ok(_) => {
+                let label = Path::new(bin)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(bin);
+                return Ok(format!("Launched `{program}` in {label}"));
+            }
             Err(err) => last_err = err.to_string(),
         }
     }
@@ -906,5 +1006,16 @@ mod tests {
         assert!(validate_external_url("file:///etc/passwd").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
         assert!(validate_external_url("https://example.com/a b").is_err());
+    }
+
+    #[test]
+    fn orders_preferred_terminal_first_with_fallbacks() {
+        let kitty = terminal_candidates(crate::config::PreferredTerminal::Kitty);
+        assert_eq!(kitty.first().copied(), Some("kitty"));
+        assert!(kitty.contains(&"ghostty"));
+        assert!(kitty.contains(&"x-terminal-emulator"));
+
+        let auto = terminal_candidates(crate::config::PreferredTerminal::Auto);
+        assert_eq!(auto.first().copied(), Some("ghostty"));
     }
 }

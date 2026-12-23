@@ -250,6 +250,13 @@ const SYSTEM_CATALOG: &[SystemCatalogEntry] = &[
         requires_confirm: false,
     },
     SystemCatalogEntry {
+        payload: "system:apps:reload",
+        title: "Reload Applications",
+        subtitle: "Rescan .desktop files for newly installed or removed apps",
+        keywords: &["reload", "refresh", "apps", "applications", "reindex", "desktop"],
+        requires_confirm: false,
+    },
+    SystemCatalogEntry {
         payload: "system:trash:open",
         title: "Open Trash",
         subtitle: "Open GNOME Trash folder via gio",

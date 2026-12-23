@@ -15,7 +15,7 @@
 
 [Unit]
 Description=Communicore Desktop Command Palette
-Documentation=https://github.com/brison/Communicore
+Documentation=https://github.com/brisonharvey/Communicore
 PartOf=graphical-session.target
 After=graphical-session.target
 

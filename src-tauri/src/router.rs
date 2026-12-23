@@ -14,7 +14,7 @@ use crate::commands::notes::query_notes;
 use crate::commands::spell::check_spelling;
 use crate::commands::system::search_system_commands;
 use crate::commands::timers::TimerManager;
-use crate::config::{build_bang_url, resolve_alias, AppConfig, PrefixConfig};
+use crate::config::{build_bang_url, resolve_alias, AppConfig, EnabledPlugins, PrefixConfig};
 use crate::plugins::PluginRegistry;
 use crate::types::{
     LauncherAction, LauncherActionType, LauncherCategory, LauncherItem, SearchResponse,
@@ -49,67 +49,96 @@ fn matches_prefix<'a>(query: &'a str, prefix: &str) -> Option<&'a str> {
 /// (`t `, `td`, `sp`, etc.), returning `None` if no plugin prefix matches.
 /// Hardcoded aliases (e.g. `epcot`, `calendar`) only match when their primary
 /// prefix is still set to its default so customization genuinely disables old triggers.
+#[cfg(test)]
 pub fn route_plugin_query(query: &str, prefixes: &PrefixConfig) -> Option<String> {
-    if let Some(rest) = matches_prefix(query, &prefixes.todoist_today) {
-        return Some(if rest.is_empty() {
-            "td".to_string()
-        } else {
-            format!("td {rest}")
-        });
-    }
-    if let Some(rest) = matches_prefix(query, &prefixes.todoist_add) {
-        if !rest.is_empty() || query.trim_start().ends_with(' ') {
-            return Some(format!("t {rest}"));
+    let all_enabled = EnabledPlugins {
+        spotify: true,
+        weather: true,
+        dictionary: true,
+        gemini: true,
+        todoist: true,
+        bitwarden: true,
+        flights: true,
+        disney: true,
+    };
+    route_plugin_query_with_enabled(query, prefixes, &all_enabled)
+}
+
+pub fn route_plugin_query_with_enabled(
+    query: &str,
+    prefixes: &PrefixConfig,
+    enabled: &EnabledPlugins,
+) -> Option<String> {
+    if enabled.todoist {
+        if let Some(rest) = matches_prefix(query, &prefixes.todoist_today) {
+            return Some(if rest.is_empty() {
+                "td".to_string()
+            } else {
+                format!("td {rest}")
+            });
+        }
+        if let Some(rest) = matches_prefix(query, &prefixes.todoist_add) {
+            if !rest.is_empty() || query.trim_start().ends_with(' ') {
+                return Some(format!("t {rest}"));
+            }
         }
     }
-    if let Some(rest) = matches_prefix(query, &prefixes.spotify) {
-        return Some(if rest.is_empty() {
-            "sp".to_string()
-        } else {
-            format!("sp {rest}")
-        });
+    if enabled.spotify {
+        if let Some(rest) = matches_prefix(query, &prefixes.spotify) {
+            return Some(if rest.is_empty() {
+                "sp".to_string()
+            } else {
+                format!("sp {rest}")
+            });
+        }
     }
-    if let Some(rest) = matches_prefix(query, &prefixes.bitwarden) {
-        return Some(if rest.is_empty() {
-            "bw".to_string()
-        } else {
-            format!("bw {rest}")
-        });
+    if enabled.bitwarden {
+        if let Some(rest) = matches_prefix(query, &prefixes.bitwarden) {
+            return Some(if rest.is_empty() {
+                "bw".to_string()
+            } else {
+                format!("bw {rest}")
+            });
+        }
     }
-    if let Some(rest) = matches_prefix(query, &prefixes.flights) {
-        return Some(if rest.is_empty() {
-            "fl".to_string()
-        } else {
-            format!("fl {rest}")
-        });
-    }
-    if prefixes.flights.eq_ignore_ascii_case("fl") {
-        if let Some(rest) = matches_prefix(query, "flight") {
+    if enabled.flights {
+        if let Some(rest) = matches_prefix(query, &prefixes.flights) {
             return Some(if rest.is_empty() {
                 "fl".to_string()
             } else {
                 format!("fl {rest}")
             });
         }
-    }
-    if let Some(rest) = matches_prefix(query, &prefixes.disney) {
-        return Some(if rest.is_empty() {
-            "wdw".to_string()
-        } else {
-            format!("wdw {rest}")
-        });
-    }
-    if prefixes.disney.eq_ignore_ascii_case("wdw") {
-        for alias in [
-            "epcot", "ep", "mk", "magic", "hs", "dhs", "hollywood", "ak", "dak", "animal", "dl",
-            "dlr", "disneyland", "dca", "disney",
-        ] {
-            if let Some(rest) = matches_prefix(query, alias) {
+        if prefixes.flights.eq_ignore_ascii_case("fl") {
+            if let Some(rest) = matches_prefix(query, "flight") {
                 return Some(if rest.is_empty() {
-                    alias.to_string()
+                    "fl".to_string()
                 } else {
-                    format!("{alias} {rest}")
+                    format!("fl {rest}")
                 });
+            }
+        }
+    }
+    if enabled.disney {
+        if let Some(rest) = matches_prefix(query, &prefixes.disney) {
+            return Some(if rest.is_empty() {
+                "wdw".to_string()
+            } else {
+                format!("wdw {rest}")
+            });
+        }
+        if prefixes.disney.eq_ignore_ascii_case("wdw") {
+            for alias in [
+                "epcot", "ep", "mk", "magic", "hs", "dhs", "hollywood", "ak", "dak", "animal",
+                "dl", "dlr", "disneyland", "dca", "disney",
+            ] {
+                if let Some(rest) = matches_prefix(query, alias) {
+                    return Some(if rest.is_empty() {
+                        alias.to_string()
+                    } else {
+                        format!("{alias} {rest}")
+                    });
+                }
             }
         }
     }
@@ -127,36 +156,40 @@ pub fn route_plugin_query(query: &str, prefixes: &PrefixConfig) -> Option<String
             format!("mic {rest}")
         });
     }
-    if let Some(rest) = matches_prefix(query, &prefixes.weather) {
-        return Some(if rest.is_empty() {
-            "wx".to_string()
-        } else {
-            format!("wx {rest}")
-        });
-    }
-    if prefixes.weather.eq_ignore_ascii_case("wx") {
-        if let Some(rest) = matches_prefix(query, "weather") {
+    if enabled.weather {
+        if let Some(rest) = matches_prefix(query, &prefixes.weather) {
             return Some(if rest.is_empty() {
                 "wx".to_string()
             } else {
                 format!("wx {rest}")
             });
         }
+        if prefixes.weather.eq_ignore_ascii_case("wx") {
+            if let Some(rest) = matches_prefix(query, "weather") {
+                return Some(if rest.is_empty() {
+                    "wx".to_string()
+                } else {
+                    format!("wx {rest}")
+                });
+            }
+        }
     }
-    if let Some(rest) = matches_prefix(query, &prefixes.dictionary) {
-        return Some(if rest.is_empty() {
-            "def".to_string()
-        } else {
-            format!("def {rest}")
-        });
-    }
-    if prefixes.dictionary.eq_ignore_ascii_case("def") {
-        if let Some(rest) = matches_prefix(query, "define") {
+    if enabled.dictionary {
+        if let Some(rest) = matches_prefix(query, &prefixes.dictionary) {
             return Some(if rest.is_empty() {
                 "def".to_string()
             } else {
                 format!("def {rest}")
             });
+        }
+        if prefixes.dictionary.eq_ignore_ascii_case("def") {
+            if let Some(rest) = matches_prefix(query, "define") {
+                return Some(if rest.is_empty() {
+                    "def".to_string()
+                } else {
+                    format!("def {rest}")
+                });
+            }
         }
     }
     if let Some(rest) = matches_prefix(query, &prefixes.calendar) {
@@ -312,6 +345,31 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
         };
     }
 
+    // 2a2. Built-in Command Cheatsheet (`help` / `cheatsheet`)
+    if trimmed.eq_ignore_ascii_case("help") || trimmed.eq_ignore_ascii_case("cheatsheet") {
+        return SearchResponse {
+            query: raw_query.to_string(),
+            route: SearchRoute::Prefix,
+            items: vec![LauncherItem {
+                id: "ui:help".to_string(),
+                category: LauncherCategory::System,
+                title: "Command Cheatsheet & Shortcuts".to_string(),
+                subtitle: Some(
+                    "Browse all active prefixes, hotkeys, and examples (F1) · ↵ Open".to_string(),
+                ),
+                icon: None,
+                score: 980,
+                requires_confirm: None,
+                action: LauncherAction {
+                    action_type: LauncherActionType::Execute,
+                    payload: "ui:open_help".to_string(),
+                },
+            }],
+            file_search_active: false,
+            plugin_search_active: false,
+        };
+    }
+
     // 2b. Explicit Emoji prefix (default `:`)
     if let Some(emoji_query) = matches_prefix(&expanded, &svc.config.prefixes.emoji) {
         return SearchResponse {
@@ -406,7 +464,7 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
             LauncherItem {
                 id: "terminal:hint".to_string(),
                 category: LauncherCategory::Terminal,
-                title: "Run Command in Ghostty".to_string(),
+                title: "Run Command in Terminal".to_string(),
                 subtitle: Some("Type `> <command>` (e.g. `> htop`, `> ls -la`) · ↵ Launch".to_string()),
                 icon: None,
                 score: 950,
@@ -420,8 +478,8 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
             LauncherItem {
                 id: format!("terminal:run:{cmd_text}"),
                 category: LauncherCategory::Terminal,
-                title: format!("Run in Ghostty: {cmd_text}"),
-                subtitle: Some("Opens a new Ghostty window running this command · ↵ Launch".to_string()),
+                title: format!("Run in Terminal: {cmd_text}"),
+                subtitle: Some("Opens your preferred terminal running this command · ↵ Launch".to_string()),
                 icon: None,
                 score: 970,
                 requires_confirm: None,
@@ -473,36 +531,44 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
         };
     }
 
-    // 2d. Explicit Gemini prefix (default `?`)
-    if let Some(prompt_clean) = matches_prefix(&expanded, &svc.config.prefixes.gemini) {
-        let title = if prompt_clean.is_empty() {
-            "Ask Gemini...".to_string()
-        } else {
-            format!("Ask Gemini: {prompt_clean}")
-        };
-        return SearchResponse {
-            query: raw_query.to_string(),
-            route: SearchRoute::Prefix,
-            items: vec![LauncherItem {
-                id: "ai:ask".to_string(),
-                category: LauncherCategory::Ai,
-                title,
-                subtitle: Some("Press Enter to stream response or route desktop intent".to_string()),
-                icon: None,
-                score: 950,
-                requires_confirm: None,
-                action: LauncherAction {
-                    action_type: LauncherActionType::AiAsk,
-                    payload: prompt_clean.to_string(),
-                },
-            }],
-            file_search_active: false,
-            plugin_search_active: false,
-        };
+    // 2d. Explicit Gemini prefix (default `?`, when Gemini plugin is enabled)
+    if svc.config.enabled_plugins.gemini {
+        if let Some(prompt_clean) = matches_prefix(&expanded, &svc.config.prefixes.gemini) {
+            let title = if prompt_clean.is_empty() {
+                "Ask Gemini...".to_string()
+            } else {
+                format!("Ask Gemini: {prompt_clean}")
+            };
+            return SearchResponse {
+                query: raw_query.to_string(),
+                route: SearchRoute::Prefix,
+                items: vec![LauncherItem {
+                    id: "ai:ask".to_string(),
+                    category: LauncherCategory::Ai,
+                    title,
+                    subtitle: Some(
+                        "Press Enter to stream response or route desktop intent".to_string(),
+                    ),
+                    icon: None,
+                    score: 950,
+                    requires_confirm: None,
+                    action: LauncherAction {
+                        action_type: LauncherActionType::AiAsk,
+                        payload: prompt_clean.to_string(),
+                    },
+                }],
+                file_search_active: false,
+                plugin_search_active: false,
+            };
+        }
     }
 
-    // 2e. Modular plugin prefixes (honoring custom prefix config & disabling old defaults)
-    if let Some(normalized_plugin) = route_plugin_query(&expanded, &svc.config.prefixes) {
+    // 2e. Modular plugin prefixes (honoring custom prefixes & opt-in enabledPlugins)
+    if let Some(normalized_plugin) = route_plugin_query_with_enabled(
+        &expanded,
+        &svc.config.prefixes,
+        &svc.config.enabled_plugins,
+    ) {
         if let Some((plugin_items, async_active)) = svc.plugins.route_local(&normalized_plugin) {
             return SearchResponse {
                 query: raw_query.to_string(),
@@ -648,6 +714,24 @@ mod tests {
         assert_eq!(
             settings_res.items[0].action.action_type,
             LauncherActionType::OpenSettings
+        );
+    }
+
+    #[test]
+    fn disabled_plugins_are_skipped_by_router() {
+        let prefixes = PrefixConfig::default();
+        let enabled = EnabledPlugins::default();
+        assert!(route_plugin_query_with_enabled("wdw epcot", &prefixes, &enabled).is_none());
+        assert!(route_plugin_query_with_enabled("t Buy milk", &prefixes, &enabled).is_none());
+        assert!(route_plugin_query_with_enabled("bw github", &prefixes, &enabled).is_none());
+        assert!(route_plugin_query_with_enabled("fl DL123", &prefixes, &enabled).is_none());
+        assert_eq!(
+            route_plugin_query_with_enabled("sp next", &prefixes, &enabled).as_deref(),
+            Some("sp next")
+        );
+        assert_eq!(
+            route_plugin_query_with_enabled("wx Orlando", &prefixes, &enabled).as_deref(),
+            Some("wx Orlando")
         );
     }
 }

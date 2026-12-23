@@ -9,6 +9,8 @@ import { EMOJI_GRID_COLUMNS, EmojiGrid } from './components/EmojiGrid';
 import { EpcotBackdrop } from './components/EpcotBackdrop';
 import { FileActionsPane, type FilePaneState } from './components/FileActionsPane';
 import { GeminiPreviewPane } from './components/GeminiPreviewPane';
+import { HelpPane } from './components/HelpPane';
+import { OnboardingWizard } from './components/OnboardingWizard';
 import { ResultList } from './components/ResultList';
 import { SearchBar } from './components/SearchBar';
 import { SettingsPane } from './components/SettingsPane';
@@ -82,6 +84,8 @@ function App() {
   const [showTodoistTokenBar, setShowTodoistTokenBar] = useState(false);
   const [hasTodoistToken, setHasTodoistToken] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [trackerPane, setTrackerPane] = useState<TrackerPaneData | null>(null);
   const [filePane, setFilePane] = useState<FilePaneState | null>(null);
   const [stagedFiles, setStagedFiles] = useState<string[]>([]);
@@ -181,6 +185,9 @@ function App() {
     try {
       const loaded = await invoke<AppConfig>('get_config');
       setConfig(loaded);
+      if (!loaded.onboardingCompleted) {
+        setOnboardingOpen(true);
+      }
     } catch {
       // Ignore outside Tauri runtime
     }
@@ -527,6 +534,15 @@ function App() {
             void hideWindow();
             setQuery('');
           }, 240);
+          return;
+        }
+
+        if (effectiveItem.action.type === 'execute' && effectiveItem.action.payload === 'ui:open_help') {
+          closeTrackerPane();
+          closeFilePane();
+          setSettingsOpen(false);
+          setHelpOpen(true);
+          setQuery('');
           return;
         }
 
@@ -896,6 +912,8 @@ function App() {
     pendingBatchTrash,
     showTodoistTokenBar,
     settingsOpen,
+    onboardingOpen,
+    helpOpen,
     trackerPane,
     filePane,
     stagedFiles.length,
@@ -1119,8 +1137,24 @@ function App() {
         return;
       }
 
+      if (event.key === 'F1') {
+        event.preventDefault();
+        setHelpOpen((prev) => !prev);
+        return;
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (helpOpen) {
+          setHelpOpen(false);
+          focusInput(false);
+          return;
+        }
+        if (onboardingOpen) {
+          setOnboardingOpen(false);
+          focusInput(false);
+          return;
+        }
         if (filePane) {
           closeFilePane();
           focusInput(false);
@@ -1155,7 +1189,7 @@ function App() {
         return;
       }
 
-      if (filePane || trackerPane || settingsOpen || showTodoistTokenBar) {
+      if (filePane || trackerPane || settingsOpen || onboardingOpen || helpOpen || showTodoistTokenBar) {
         return;
       }
 
@@ -1554,6 +1588,8 @@ function App() {
         data-engaged={
           hasQuery ||
           settingsOpen ||
+          onboardingOpen ||
+          helpOpen ||
           gemini.open ||
           trackerPane !== null ||
           filePane !== null ||
@@ -1574,6 +1610,8 @@ function App() {
               setPendingBatchTrash(null);
               setShowTodoistTokenBar(false);
               setSettingsOpen(false);
+              setHelpOpen(false);
+              setOnboardingOpen(false);
               closeTrackerPane();
               closeFilePane();
               const gp = config.prefixes.gemini || '?';
@@ -1590,8 +1628,12 @@ function App() {
               trackerPane?.kind === 'loading'
             }
             activeMode={
-              settingsOpen
-                ? 'SETTINGS'
+              onboardingOpen
+                ? 'SETUP'
+                : helpOpen
+                  ? 'HELP'
+                  : settingsOpen
+                    ? 'SETTINGS'
                 : filePane
                   ? filePane.mode === 'preview'
                     ? 'PREVIEW'
@@ -1728,6 +1770,35 @@ function App() {
               focusInput(false);
             }}
           />
+        ) : onboardingOpen ? (
+          <OnboardingWizard
+            config={config}
+            onSaveConfig={async (next) => {
+              const saved = await invoke<AppConfig>('save_config', { config: next });
+              setConfig(saved);
+              setRefreshTick((tick) => tick + 1);
+            }}
+            onFinish={() => {
+              setOnboardingOpen(false);
+              focusInput(false);
+            }}
+            onCopyText={(text, label) => {
+              void copyText(text, `Copied ${label}`);
+            }}
+          />
+        ) : helpOpen ? (
+          <HelpPane
+            config={config}
+            onClose={() => {
+              setHelpOpen(false);
+              focusInput(false);
+            }}
+            onTryExample={(exampleQuery) => {
+              setHelpOpen(false);
+              setQuery(exampleQuery);
+              focusInput(false);
+            }}
+          />
         ) : settingsOpen ? (
           <SettingsPane
             config={config}
@@ -1761,6 +1832,17 @@ function App() {
             onDeleteSecret={async (service) => {
               await invoke('delete_integration_secret', { service });
               await refreshSecretStatuses();
+            }}
+            onOpenWizard={() => {
+              setSettingsOpen(false);
+              setOnboardingOpen(true);
+            }}
+            onOpenHelp={() => {
+              setSettingsOpen(false);
+              setHelpOpen(true);
+            }}
+            onCopyText={(text, label) => {
+              void copyText(text, `Copied ${label}`);
             }}
             onClose={() => {
               setSettingsOpen(false);
