@@ -691,10 +691,14 @@ pub fn trash_path(path_str: &str, confirmed: bool) -> Result<String, String> {
         return Err("Confirmation required before moving files to Trash.".to_string());
     }
     let path = Path::new(path_str);
-    if !path.exists() {
+    if path.symlink_metadata().is_err() {
         return Err(format!("Path does not exist: {path_str}"));
     }
-    let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let abs = if path.exists() {
+        fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    };
     let output = Command::new("gio")
         .arg("trash")
         .arg(&abs)

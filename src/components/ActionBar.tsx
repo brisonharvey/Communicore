@@ -6,6 +6,7 @@ interface ActionBarProps {
   statusMessage: string | null;
   totalResults: number;
   hotkeys?: AppHotkeys;
+  geminiEnabled?: boolean;
   onOpenInGhostty?: () => void;
 }
 
@@ -21,7 +22,7 @@ function primaryActionLabel(item: LauncherItem | null): string {
     case 'open_url':
       return 'Open';
     case 'open_in_terminal':
-      return 'Ghostty';
+      return 'Terminal';
     case 'pick_color':
       return 'Pick';
     case 'take_screenshot':
@@ -44,6 +45,7 @@ export function ActionBar({
   statusMessage,
   totalResults,
   hotkeys = DEFAULT_APP_CONFIG.hotkeys,
+  geminiEnabled = true,
   onOpenInGhostty,
 }: ActionBarProps) {
   const canRevealFile =
@@ -88,13 +90,13 @@ export function ActionBar({
               <button
                 type="button"
                 onClick={onOpenInGhostty}
-                title="Open folder (or file's parent directory) in Ghostty"
+                title="Open folder (or file's parent directory) in preferred terminal"
                 className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-epcot-cyan/12 border border-epcot-cyan/35 text-epcot-cyan hover:bg-epcot-cyan/22 transition-colors"
               >
                 <kbd className="keycap px-1 py-0 rounded font-mono text-[9.5px] text-epcot-bright">
                   {formatKeycapLabel(hotkeys.openInGhostty)}
                 </kbd>
-                <span>Ghostty</span>
+                <span>Terminal</span>
               </button>
             ) : null}
             <span className="flex items-center gap-1">
@@ -172,12 +174,14 @@ export function ActionBar({
           </>
         ) : null}
 
-        <span className="flex items-center gap-1">
-          <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
-            {formatKeycapLabel(hotkeys.askGemini)}
-          </kbd>
-          Gemini
-        </span>
+        {geminiEnabled ? (
+          <span className="flex items-center gap-1">
+            <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
+              {formatKeycapLabel(hotkeys.askGemini)}
+            </kbd>
+            Gemini
+          </span>
+        ) : null}
 
         <span className="flex items-center gap-1 text-epcot-text/90 font-medium">
           <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">↵</kbd>

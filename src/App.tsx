@@ -17,6 +17,7 @@ import { SettingsPane } from './components/SettingsPane';
 import { TodoistTokenBar } from './components/TodoistTokenBar';
 import { TrackerDetailPane, type TrackerPaneData } from './components/TrackerDetailPane';
 import { ZeroQueryHome } from './components/ZeroQueryHome';
+import { useStatusToast } from './hooks/useStatusToast';
 import {
   DEFAULT_APP_CONFIG,
   type AppConfig,
@@ -77,7 +78,7 @@ function App() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [isSearchingPlugin, setIsSearchingPlugin] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const { statusMessage, showStatus } = useStatusToast();
   const [pendingConfirm, setPendingConfirm] = useState<LauncherItem | null>(null);
   const [gemini, setGemini] = useState<GeminiPaneState>(INITIAL_GEMINI_STATE);
   const [hasGeminiKey, setHasGeminiKey] = useState<boolean | null>(null);
@@ -116,7 +117,6 @@ function App() {
   const autoHideTimerRef = useRef<number | null>(null);
   const blurSuppressedRef = useRef(false);
   const lastHeightRef = useRef(MIN_WINDOW_HEIGHT);
-  const statusTimerRef = useRef<number | null>(null);
 
   const clearAutoHideTimer = useCallback(() => {
     if (autoHideTimerRef.current !== null) {
@@ -158,17 +158,6 @@ function App() {
   const hasQuery = query.trim().length > 0;
   const isEmojiGrid =
     items.length > 0 && items.every((item) => item.category === 'emoji');
-
-  const showStatus = useCallback((message: string, durationMs = 2200) => {
-    setStatusMessage(message);
-    if (statusTimerRef.current !== null) {
-      window.clearTimeout(statusTimerRef.current);
-    }
-    statusTimerRef.current = window.setTimeout(() => {
-      setStatusMessage(null);
-      statusTimerRef.current = null;
-    }, durationMs);
-  }, []);
 
   const refreshSecretStatuses = useCallback(async () => {
     try {
@@ -267,6 +256,7 @@ function App() {
     setPendingBatchTrash(null);
     setShowTodoistTokenBar(false);
     setSettingsOpen(false);
+    setHelpOpen(false);
     closeTrackerPane();
     closeFilePane();
     void cancelGeminiStream();
@@ -1099,9 +1089,6 @@ function App() {
   useEffect(() => {
     return () => {
       clearAutoHideTimer();
-      if (statusTimerRef.current !== null) {
-        window.clearTimeout(statusTimerRef.current);
-      }
     };
   }, [clearAutoHideTimer]);
 
@@ -1412,6 +1399,10 @@ function App() {
 
       if (matchesHotkey(event, config.hotkeys.askGemini)) {
         event.preventDefault();
+        if (!config.enabledPlugins.gemini) {
+          showStatus('Gemini plugin is disabled (enable in Settings → Plugins & Health)', 2600);
+          return;
+        }
         const trimmed = query.trim();
         if (!trimmed || trimmed.toLowerCase() === geminiPrefix.toLowerCase()) {
           setQuery(geminiPrefixSpace);
@@ -1553,6 +1544,7 @@ function App() {
     closeFilePane,
     closeTrackerPane,
     config.hotkeys,
+    config.enabledPlugins.gemini,
     config.prefixes.gemini,
     config.showZeroQueryHome,
     copyText,
@@ -1562,10 +1554,12 @@ function App() {
     gemini.isStreaming,
     gemini.markdown,
     gemini.open,
+    helpOpen,
     hideWindow,
     homeStrip,
     isEmojiGrid,
     items.length,
+    onboardingOpen,
     openFilePreview,
     pendingConfirm,
     query,
@@ -1992,6 +1986,7 @@ function App() {
               statusMessage={statusMessage}
               totalResults={items.length}
               hotkeys={config.hotkeys}
+              geminiEnabled={config.enabledPlugins.gemini}
               onOpenInGhostty={
                 selectedItem?.category === 'file'
                   ? () => {

@@ -143,10 +143,13 @@ fn eval_expr(input: &str) -> Result<f64, String> {
     Ok(value)
 }
 
+const MAX_MATH_DEPTH: usize = 128;
+
 struct MathParser<'a> {
     src: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> MathParser<'a> {
@@ -155,7 +158,20 @@ impl<'a> MathParser<'a> {
             src,
             bytes: src.as_bytes(),
             pos: 0,
+            depth: 0,
         }
+    }
+
+    fn enter(&mut self) -> Result<(), String> {
+        self.depth += 1;
+        if self.depth > MAX_MATH_DEPTH {
+            return Err("Expression nesting too deep".to_string());
+        }
+        Ok(())
+    }
+
+    fn leave(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
     }
 
     fn skip_ws(&mut self) {
@@ -188,16 +204,16 @@ impl<'a> MathParser<'a> {
     }
 
     fn parse_multiplicative(&mut self) -> Result<f64, String> {
-        let mut lhs = self.parse_power()?;
+        let mut lhs = self.parse_unary()?;
         while let Some(op) = self.peek() {
             match op {
                 b'*' => {
                     self.pos += 1;
-                    lhs *= self.parse_power()?;
+                    lhs *= self.parse_unary()?;
                 }
                 b'/' => {
                     self.pos += 1;
-                    let rhs = self.parse_power()?;
+                    let rhs = self.parse_unary()?;
                     if rhs == 0.0 {
                         return Err("Division by zero".to_string());
                     }
@@ -205,7 +221,7 @@ impl<'a> MathParser<'a> {
                 }
                 b'%' => {
                     self.pos += 1;
-                    let rhs = self.parse_power()?;
+                    let rhs = self.parse_unary()?;
                     if rhs == 0.0 {
                         return Err("Modulo by zero".to_string());
                     }
@@ -217,35 +233,46 @@ impl<'a> MathParser<'a> {
         Ok(lhs)
     }
 
-    fn parse_power(&mut self) -> Result<f64, String> {
-        let base = self.parse_unary()?;
-        if self.peek() == Some(b'^') {
-            self.pos += 1;
-            let exp = self.parse_power()?;
-            return Ok(base.powf(exp));
-        }
-        Ok(base)
-    }
-
     fn parse_unary(&mut self) -> Result<f64, String> {
         match self.peek() {
             Some(b'+') => {
                 self.pos += 1;
-                self.parse_unary()
+                self.enter()?;
+                let v = self.parse_unary();
+                self.leave();
+                v
             }
             Some(b'-') => {
                 self.pos += 1;
-                Ok(-self.parse_unary()?)
+                self.enter()?;
+                let v = self.parse_unary().map(|x| -x);
+                self.leave();
+                v
             }
-            _ => self.parse_primary(),
+            _ => self.parse_power(),
         }
+    }
+
+    fn parse_power(&mut self) -> Result<f64, String> {
+        let base = self.parse_primary()?;
+        if self.peek() == Some(b'^') {
+            self.pos += 1;
+            self.enter()?;
+            let exp = self.parse_unary();
+            self.leave();
+            return Ok(base.powf(exp?));
+        }
+        Ok(base)
     }
 
     fn parse_primary(&mut self) -> Result<f64, String> {
         match self.peek() {
             Some(b'(') => {
                 self.pos += 1;
-                let val = self.parse_additive()?;
+                self.enter()?;
+                let val = self.parse_additive();
+                self.leave();
+                let val = val?;
                 if self.peek() != Some(b')') {
                     return Err("Missing closing parenthesis".to_string());
                 }
@@ -373,5 +400,14 @@ mod tests {
     fn evaluates_functions_and_commas() {
         assert_eq!(evaluate_math("sqrt(144)").unwrap().title, "12");
         assert_eq!(evaluate_math("= 1,000 + 250").unwrap().title, "1250");
+    }
+
+    #[test]
+    fn respects_exponent_precedence_and_depth_limit() {
+        assert_eq!(evaluate_math("= -2^2").unwrap().title, "-4");
+        assert_eq!(evaluate_math("= (-2)^2").unwrap().title, "4");
+        assert_eq!(evaluate_math("= 2^-3").unwrap().title, "0.125");
+        let deep = format!("={}1{}", "(".repeat(200), ")".repeat(200));
+        assert!(evaluate_math(&deep).is_none());
     }
 }
