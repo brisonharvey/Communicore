@@ -79,7 +79,7 @@ export function FileActionsPane({
         { id: 'open', label: 'Open', hint: 'Default app', run: () => onOpen(pane.path) },
         {
           id: 'ghostty',
-          label: 'Open in Ghostty',
+          label: 'Open in Terminal',
           hint: pane.isDir ? 'Open folder in terminal' : 'Open parent dir in terminal',
           run: () => onOpenGhostty(pane.path),
         },
@@ -330,7 +330,7 @@ export function FileActionsPane({
                   onClick={() => onOpenGhostty(pane.data!.path)}
                   className="px-3 py-1 rounded-lg text-[11.5px] bg-epcot-cyan/15 border border-epcot-cyan/35 text-epcot-cyan hover:bg-epcot-cyan/25"
                 >
-                  Ghostty
+                  Terminal
                 </button>
                 <button
                   type="button"
