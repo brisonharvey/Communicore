@@ -4,6 +4,14 @@
 
 Built with **Tauri v2 (Rust + Tokio)** and **React 18 + TypeScript + Tailwind CSS**, inspired by the speed of Raycast/Alfred and the classic futurism of EPCOT's CommuniCore.
 
+| 4-Tile Hub (`ZeroQueryHome`) | Mixed Local Search |
+| :---: | :---: |
+| ![Communicore 4-Tile Hub](screenshots/01-hub-home.png) | ![Communicore Search Results](screenshots/02-search-results.png) |
+
+| Rich & Plain Clipboard History (`cb`) | Plugins & System Health Check |
+| :---: | :---: |
+| ![Communicore Clipboard History](screenshots/03-clipboard-rich.png) | ![Communicore Plugins and Health](screenshots/04-settings-plugins-health.png) |
+
 ---
 
 ## Highlights
