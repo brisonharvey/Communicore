@@ -545,6 +545,8 @@ dependencies = [
  "chrono-tz",
  "emojis",
  "futures-util",
+ "gdk",
+ "gtk",
  "keyring",
  "rand",
  "reqwest 0.12.28",

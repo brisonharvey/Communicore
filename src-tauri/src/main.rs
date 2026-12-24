@@ -698,6 +698,28 @@ async fn execute_item(
 }
 
 #[tauri::command]
+async fn sync_native_clipboard(
+    app: AppHandle,
+    clipboard_store: State<'_, ClipboardStore>,
+    config_state: State<'_, ConfigState>,
+) -> Result<bool, String> {
+    let prefs = config_state.snapshot().clipboard;
+    if !prefs.enabled {
+        return Ok(false);
+    }
+    let store = clipboard_store.inner().clone();
+    let (tx, rx) = tokio::sync::oneshot::channel::<bool>();
+    app.run_on_main_thread(move || {
+        let recorded = clipboard::capture_native_gtk_clipboard(&store, &prefs);
+        let _ = tx.send(recorded);
+    })
+    .map_err(|err| format!("Failed to schedule GTK clipboard read: {err}"))?;
+
+    rx.await
+        .map_err(|err| format!("GTK clipboard read cancelled: {err}"))
+}
+
+#[tauri::command]
 async fn capture_clipboard_text(
     text: String,
     clipboard_store: State<'_, ClipboardStore>,
@@ -1406,6 +1428,7 @@ fn main() {
             copy_to_clipboard,
             copy_image_to_clipboard,
             copy_sensitive_to_clipboard,
+            sync_native_clipboard,
             capture_clipboard_text,
             capture_clipboard_image,
             merge_clipboard_item,
@@ -1430,9 +1453,20 @@ fn main() {
             cancel_gemini
         ])
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                WindowEvent::Focused(true) => {
+                    let app = window.app_handle();
+                    let prefs = app.state::<ConfigState>().snapshot().clipboard;
+                    if prefs.enabled {
+                        let store = app.state::<ClipboardStore>().inner().clone();
+                        let _ = clipboard::capture_native_gtk_clipboard(&store, &prefs);
+                    }
+                }
+                _ => {}
             }
         })
         .setup(move |app| {

@@ -356,49 +356,17 @@ function App() {
   );
 
   const captureSystemClipboard = useCallback(() => {
-    if (!navigator.clipboard) return;
-    if (typeof navigator.clipboard.readText === 'function') {
-      void navigator.clipboard
-        .readText()
-        .then((text) => {
-          if (!text || !text.trim()) return;
-          return invoke<boolean>('capture_clipboard_text', { text }).then((recorded) => {
-            if (recorded) {
-              setRefreshTick((tick) => tick + 1);
-            }
-          });
-        })
-        .catch(() => {
-          // Ignore clipboard permission denials or non-text clipboards
-        });
-    }
-    // Best-effort image clipboard capture on Wayland (zero wl-paste polling)
-    if (typeof navigator.clipboard.read === 'function') {
-      void navigator.clipboard
-        .read()
-        .then(async (clipItems) => {
-          for (const ci of clipItems) {
-            if (ci.types.includes('image/png')) {
-              const blob = await ci.getType('image/png');
-              if (blob.size === 0 || blob.size > 1_400_000) return;
-              const dataUri = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result ?? ''));
-                reader.onerror = () => reject(new Error('read failed'));
-                reader.readAsDataURL(blob);
-              });
-              if (dataUri.startsWith('data:image/png;base64,')) {
-                const recorded = await invoke<boolean>('capture_clipboard_image', { dataUri });
-                if (recorded) setRefreshTick((tick) => tick + 1);
-              }
-              return;
-            }
-          }
-        })
-        .catch(() => {
-          // WebKitGTK may restrict clipboard.read(); stay text-only cleanly
-        });
-    }
+    // Primary: native GTK3 clipboard read via Communicore's own focused Wayland window
+    // (avoids WebKitGTK navigator.clipboard NotAllowedError and avoids wl-paste popups).
+    void invoke<boolean>('sync_native_clipboard')
+      .then((recorded) => {
+        if (recorded) {
+          setRefreshTick((tick) => tick + 1);
+        }
+      })
+      .catch(() => {
+        // Fallback outside Tauri runtime
+      });
   }, []);
 
   const copyText = useCallback(

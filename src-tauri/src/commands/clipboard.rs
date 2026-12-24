@@ -399,6 +399,61 @@ impl ClipboardStore {
     }
 }
 
+/// Reads the current system clipboard natively via GTK3 on the main thread using
+/// Communicore's own focused Wayland surface (zero `wl-paste` spawning, zero Mutter
+/// popups, and no WebKitGTK `NotAllowedError` gesture restrictions).
+///
+/// Respects `ignore_sensitive` by inspecting available MIME targets first and skipping
+/// password-manager hints. Captures plain text or PNG image data.
+pub fn capture_native_gtk_clipboard(
+    store: &ClipboardStore,
+    prefs: &crate::config::ClipboardPrefs,
+) -> bool {
+    use base64::Engine as _;
+
+    if !prefs.enabled {
+        return false;
+    }
+    let Some(display) = gdk::Display::default() else {
+        return false;
+    };
+    let Some(clipboard) = gtk::Clipboard::default(&display) else {
+        return false;
+    };
+
+    if prefs.ignore_sensitive {
+        if let Some(targets) = clipboard.wait_for_targets() {
+            let mimes = targets
+                .iter()
+                .map(|a| a.name().to_string())
+                .collect::<Vec<_>>()
+                .join("\n");
+            if has_sensitive_mime(&mimes) {
+                return false;
+            }
+        }
+    }
+
+    if let Some(text) = clipboard.wait_for_text() {
+        let s = text.as_str();
+        if !s.trim().is_empty() {
+            return store.record(s, prefs.max_items);
+        }
+    }
+
+    let png_atom = gdk::Atom::intern("image/png");
+    if let Some(selection) = clipboard.wait_for_contents(&png_atom) {
+        let bytes = selection.data();
+        if !bytes.is_empty() && bytes.len() <= 1_400_000 {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            let data_uri = format!("data:image/png;base64,{b64}");
+            return store.record_image(&data_uri, prefs.max_items, prefs.retention_days);
+        }
+    }
+
+    false
+}
+
 /// Copies a sensitive secret (e.g. Bitwarden password/TOTP) to Wayland clipboard without
 /// recording it in history and auto-clears after 30 seconds by running `wl-copy --foreground`
 /// and terminating the process if it is still serving the selection (never spawns `wl-paste`).

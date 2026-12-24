@@ -23,6 +23,8 @@ base64 = "0.22"
 rand = "0.8"
 uuid = { version = "1", features = ["v4"] }
 zbus = "4"
+gtk = "0.19"
+gdk = "0.19"
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "default-tls"] }
 futures-util = "0.3"
