@@ -14,6 +14,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command as TokioCommand;
 
 const MAX_ENTRY_BYTES: usize = 64 * 1024;
+const MAX_HTML_BYTES: usize = 192 * 1024;
 const MAX_IMAGE_DATA_URI_BYTES: usize = 2 * 1024 * 1024;
 const SENSITIVE_MIME_HINTS: &[&str] = &[
     "x-kde-passwordmanagerhint",
@@ -33,6 +34,8 @@ pub struct ClipboardEntry {
     pub timestamp: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_data_uri: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
 }
 
 #[derive(Clone)]
@@ -85,9 +88,14 @@ impl ClipboardStore {
     }
 
     pub fn record(&self, text: &str, max_items: usize) -> bool {
+        self.record_rich(text, None, max_items)
+    }
+
+    pub fn record_rich(&self, text: &str, html: Option<String>, max_items: usize) -> bool {
         if text.trim().is_empty() || text.len() > MAX_ENTRY_BYTES {
             return false;
         }
+        let clean_html = html.filter(|h| !h.trim().is_empty() && h.len() <= MAX_HTML_BYTES);
         let hash = sha256_hex(text);
         if self.is_suppressed(&hash) {
             return false;
@@ -122,6 +130,7 @@ impl ClipboardStore {
                     pinned: was_pinned,
                     timestamp: now_unix(),
                     image_data_uri: None,
+                    html: clean_html,
                 },
             );
 
@@ -213,6 +222,7 @@ impl ClipboardStore {
                     pinned: was_pinned,
                     timestamp: now_unix(),
                     image_data_uri: Some(trimmed.to_string()),
+                    html: None,
                 },
             );
             let cap = max_items.clamp(10, 500);
@@ -320,10 +330,15 @@ impl ClipboardStore {
                 } else {
                     let lines = entry.text.lines().count();
                     let chars = entry.text.chars().count();
+                    let rich_tag = if entry.html.is_some() { "Rich · " } else { "" };
                     let m = if lines > 1 {
-                        format!("{pin_prefix}{lines} lines · {chars} chars · ↵ Copy · Ctrl+M Merge")
+                        format!(
+                            "{pin_prefix}{rich_tag}{lines} lines · {chars} chars · ↵ Formatted · Shift+↵ Plain"
+                        )
                     } else {
-                        format!("{pin_prefix}{chars} chars · ↵ Copy · Ctrl+M Merge")
+                        format!(
+                            "{pin_prefix}{rich_tag}{chars} chars · ↵ Formatted · Shift+↵ Plain"
+                        )
                     };
                     (m, entry.text.clone())
                 };
@@ -343,6 +358,15 @@ impl ClipboardStore {
                 }
             })
             .collect()
+    }
+
+    pub fn get_entry(&self, id: &str) -> Option<ClipboardEntry> {
+        self.entries
+            .read()
+            .ok()?
+            .iter()
+            .find(|e| e.id == id)
+            .cloned()
     }
 
     pub fn toggle_pin(&self, id: &str) -> Result<bool, String> {
@@ -437,7 +461,17 @@ pub fn capture_native_gtk_clipboard(
     if let Some(text) = clipboard.wait_for_text() {
         let s = text.as_str();
         if !s.trim().is_empty() {
-            return store.record(s, prefs.max_items);
+            let html_atom = gdk::Atom::intern("text/html");
+            let html = clipboard
+                .wait_for_contents(&html_atom)
+                .and_then(|sel| {
+                    let bytes = sel.data();
+                    if bytes.is_empty() || bytes.len() > MAX_HTML_BYTES {
+                        return None;
+                    }
+                    String::from_utf8(bytes).ok()
+                });
+            return store.record_rich(s, html, prefs.max_items);
         }
     }
 
@@ -452,6 +486,58 @@ pub fn capture_native_gtk_clipboard(
     }
 
     false
+}
+
+/// Places text (and optionally rich `text/html` alongside a `UTF8_STRING` plain-text fallback)
+/// onto the Wayland clipboard natively via GTK3 on the main thread.
+pub fn write_native_gtk_clipboard(text: &str, html: Option<&str>) -> Result<(), String> {
+    let display = gdk::Display::default().ok_or_else(|| "No GDK display available".to_string())?;
+    let clipboard =
+        gtk::Clipboard::default(&display).ok_or_else(|| "No GTK clipboard available".to_string())?;
+
+    if let Some(html_str) = html.filter(|h| !h.trim().is_empty()) {
+        let targets = [
+            gtk::TargetEntry::new("text/html", gtk::TargetFlags::empty(), 1),
+            gtk::TargetEntry::new("UTF8_STRING", gtk::TargetFlags::empty(), 2),
+            gtk::TargetEntry::new("text/plain;charset=utf-8", gtk::TargetFlags::empty(), 2),
+            gtk::TargetEntry::new("text/plain", gtk::TargetFlags::empty(), 2),
+        ];
+        let html_bytes = html_str.as_bytes().to_vec();
+        let text_owned = text.to_string();
+        let ok = clipboard.set_with_data(&targets, move |_cb, selection, info| {
+            if info == 1 {
+                let atom = gdk::Atom::intern("text/html");
+                selection.set(&atom, 8, &html_bytes);
+            } else {
+                selection.set_text(&text_owned);
+            }
+        });
+        if !ok {
+            clipboard.set_text(text);
+        }
+    } else {
+        clipboard.set_text(text);
+    }
+    clipboard.store();
+    Ok(())
+}
+
+/// Optional Wayland auto-paste via `ydotool` (requires `ydotoold` daemon running).
+/// Uses strictly whitelisted Linux evdev keycodes (`29` = Left Ctrl, `47` = V) with
+/// separate `.arg()` calls — never invokes `sh -c`. Returns `true` if pasted.
+pub fn try_ydotool_paste() -> bool {
+    std::process::Command::new("ydotool")
+        .arg("key")
+        .arg("29:1")
+        .arg("47:1")
+        .arg("47:0")
+        .arg("29:0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 /// Copies a sensitive secret (e.g. Bitwarden password/TOTP) to Wayland clipboard without

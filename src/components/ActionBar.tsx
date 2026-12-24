@@ -158,12 +158,20 @@ export function ActionBar({
               Pin
             </span>
             {isTextClipboardEntry ? (
-              <span className="flex items-center gap-1">
-                <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
-                  {formatKeycapLabel(hotkeys.mergeClipboard)}
-                </kbd>
-                Merge
-              </span>
+              <>
+                <span className="flex items-center gap-1">
+                  <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
+                    Shift+↵
+                  </kbd>
+                  Plain
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">
+                    {formatKeycapLabel(hotkeys.mergeClipboard)}
+                  </kbd>
+                  Merge
+                </span>
+              </>
             ) : null}
             <span className="flex items-center gap-1">
               <kbd className="keycap px-1.5 py-0.5 rounded font-mono text-[10px]">

@@ -1512,6 +1512,34 @@ function App() {
 
       if (event.key === 'Enter' && selectedItem) {
         event.preventDefault();
+        if (
+          selectedItem.category === 'clipboard' &&
+          selectedItem.id !== 'clipboard:clear' &&
+          selectedItem.action.type === 'copy'
+        ) {
+          const plainText = event.shiftKey;
+          void invoke<{ pasted: boolean; formatted: boolean }>('restore_clipboard_entry', {
+            id: selectedItem.id,
+            plainText,
+          })
+            .then((res) => {
+              setQuery('');
+              if (!res.pasted) {
+                showStatus(
+                  plainText
+                    ? 'Copied as plain text — press Ctrl+V'
+                    : res.formatted
+                      ? 'Copied with formatting — press Ctrl+V'
+                      : 'Copied — press Ctrl+V',
+                  1800
+                );
+              }
+            })
+            .catch((err) => {
+              showStatus(err instanceof Error ? err.message : String(err), 2400);
+            });
+          return;
+        }
         void executeItem(selectedItem, false, false);
       }
     };

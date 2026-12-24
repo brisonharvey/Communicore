@@ -225,6 +225,13 @@ pub fn check_system_health() -> SystemHealthReport {
             &["rbw", "bw"],
             "rbw",
         ),
+        (
+            "ydotool",
+            "ydotool (Auto-Paste)",
+            "Optional immediate Ctrl+V paste on Wayland (needs ydotoold)",
+            &["ydotool"],
+            "ydotool",
+        ),
     ];
 
     let mut tools = Vec::with_capacity(specs.len());
@@ -232,7 +239,7 @@ pub fn check_system_health() -> SystemHealthReport {
     for (id, name, purpose, bins, pkg) in specs {
         let resolved_path = find_in_path(bins);
         let installed = resolved_path.is_some();
-        if !installed && *id != "bitwarden" {
+        if !installed && *id != "bitwarden" && *id != "ydotool" {
             missing_apt.push(*pkg);
         }
         tools.push(ToolCheck {

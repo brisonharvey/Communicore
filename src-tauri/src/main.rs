@@ -697,6 +697,50 @@ async fn execute_item(
     .map_err(|err| format!("Failed to join execution task: {err}"))?
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreClipboardOutcome {
+    pasted: bool,
+    formatted: bool,
+}
+
+#[tauri::command]
+async fn restore_clipboard_entry(
+    app: AppHandle,
+    id: String,
+    plain_text: bool,
+    clipboard_store: State<'_, ClipboardStore>,
+) -> Result<RestoreClipboardOutcome, String> {
+    let entry = clipboard_store
+        .get_entry(&id)
+        .ok_or_else(|| "Clipboard entry not found".to_string())?;
+
+    let mut formatted = false;
+    if let Some(ref img_uri) = entry.image_data_uri {
+        copy_image_to_clipboard(img_uri.clone()).await?;
+    } else {
+        let text = entry.text.clone();
+        let html = if plain_text { None } else { entry.html.clone() };
+        formatted = html.is_some();
+        let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+        app.run_on_main_thread(move || {
+            let res = clipboard::write_native_gtk_clipboard(&text, html.as_deref());
+            let _ = tx.send(res);
+        })
+        .map_err(|err| format!("Failed to schedule GTK clipboard write: {err}"))?;
+        rx.await
+            .map_err(|err| format!("GTK clipboard write cancelled: {err}"))??;
+    }
+
+    hide_main_window(&app);
+    tokio::time::sleep(Duration::from_millis(95)).await;
+    let pasted = tokio::task::spawn_blocking(clipboard::try_ydotool_paste)
+        .await
+        .unwrap_or(false);
+
+    Ok(RestoreClipboardOutcome { pasted, formatted })
+}
+
 #[tauri::command]
 async fn sync_native_clipboard(
     app: AppHandle,
@@ -1428,6 +1472,7 @@ fn main() {
             copy_to_clipboard,
             copy_image_to_clipboard,
             copy_sensitive_to_clipboard,
+            restore_clipboard_entry,
             sync_native_clipboard,
             capture_clipboard_text,
             capture_clipboard_image,
