@@ -34,9 +34,9 @@
   --epcot-accent-a: #7dd3fc;
   --epcot-accent-b: #c084fc;
   --epcot-accent-c: #f472b6;
-  --epcot-bg-top: rgba(34, 46, 68, 0.72);
-  --epcot-bg-mid: rgba(18, 25, 42, 0.80);
-  --epcot-bg-bot: rgba(12, 14, 26, 0.88);
+  --epcot-bg-top: rgba(24, 34, 52, 0.89);
+  --epcot-bg-mid: rgba(16, 22, 38, 0.93);
+  --epcot-bg-bot: rgba(10, 12, 24, 0.96);
   --epcot-glow-a: rgba(244, 114, 182, 0.11);
   --epcot-glow-b: rgba(192, 132, 252, 0.07);
   --epcot-shadow-accent: rgba(192, 132, 252, 0.10);
@@ -89,9 +89,9 @@
   --epcot-accent-a: #14b8a6;
   --epcot-accent-b: #f59e0b;
   --epcot-accent-c: #ec4899;
-  --epcot-bg-top: rgba(34, 30, 44, 0.80);
-  --epcot-bg-mid: rgba(20, 22, 34, 0.86);
-  --epcot-bg-bot: rgba(14, 14, 24, 0.92);
+  --epcot-bg-top: rgba(28, 25, 38, 0.90);
+  --epcot-bg-mid: rgba(18, 20, 32, 0.94);
+  --epcot-bg-bot: rgba(12, 12, 22, 0.97);
   --epcot-glow-a: rgba(249, 115, 22, 0.13);
   --epcot-glow-b: rgba(245, 158, 11, 0.08);
   --epcot-shadow-accent: rgba(249, 115, 22, 0.12);
@@ -146,9 +146,9 @@
   --epcot-accent-c: #94a3b8;
   --monorail-stripe-soft: rgba(251, 113, 133, 0.15);
   --monorail-stripe-mid: rgba(251, 113, 133, 0.46);
-  --epcot-bg-top: rgba(58, 66, 78, 0.78);
-  --epcot-bg-mid: rgba(34, 40, 50, 0.86);
-  --epcot-bg-bot: rgba(20, 24, 32, 0.92);
+  --epcot-bg-top: rgba(46, 54, 66, 0.90);
+  --epcot-bg-mid: rgba(28, 34, 44, 0.94);
+  --epcot-bg-bot: rgba(18, 22, 30, 0.97);
   --epcot-glow-a: var(--monorail-stripe-soft);
   --epcot-glow-b: rgba(226, 232, 240, 0.07);
   --epcot-shadow-accent: var(--monorail-stripe-soft);
@@ -217,9 +217,9 @@
   --epcot-accent-a: #22d3ee;
   --epcot-accent-b: #38bdf8;
   --epcot-accent-c: #e0f2fe;
-  --epcot-bg-top: rgba(6, 20, 34, 0.84);
-  --epcot-bg-mid: rgba(4, 12, 22, 0.90);
-  --epcot-bg-bot: rgba(2, 7, 14, 0.95);
+  --epcot-bg-top: rgba(6, 20, 34, 0.92);
+  --epcot-bg-mid: rgba(4, 12, 22, 0.95);
+  --epcot-bg-bot: rgba(2, 7, 14, 0.98);
   --epcot-glow-a: rgba(34, 211, 238, 0.14);
   --epcot-glow-b: rgba(56, 189, 248, 0.08);
   --epcot-shadow-accent: rgba(34, 211, 238, 0.16);
@@ -267,9 +267,9 @@
   --epcot-accent-a: #34d399;
   --epcot-accent-b: #a855f7;
   --epcot-accent-c: #2dd4bf;
-  --epcot-bg-top: rgba(38, 20, 56, 0.82);
-  --epcot-bg-mid: rgba(22, 13, 36, 0.88);
-  --epcot-bg-bot: rgba(12, 8, 22, 0.94);
+  --epcot-bg-top: rgba(32, 17, 48, 0.91);
+  --epcot-bg-mid: rgba(20, 12, 32, 0.94);
+  --epcot-bg-bot: rgba(12, 8, 22, 0.97);
   --epcot-glow-a: rgba(52, 211, 153, 0.12);
   --epcot-glow-b: rgba(168, 85, 247, 0.11);
   --epcot-shadow-accent: rgba(52, 211, 153, 0.12);
@@ -335,12 +335,12 @@
 }
 
 .communicore-shell {
-  --epcot-scrim: 0;
+  --epcot-scrim: 0.16;
   transition: --epcot-scrim 180ms ease;
 }
 
 .communicore-shell[data-engaged='true'] {
-  --epcot-scrim: 0.55;
+  --epcot-scrim: 0.76;
 }
 
 /* EPCOT Center Illuminated Glass shell */
