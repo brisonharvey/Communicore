@@ -40,7 +40,7 @@ const HOTKEY_FIELDS: Array<{ key: keyof AppHotkeys; label: string; hint: string 
   { key: 'askGemini', label: 'Ask Gemini', hint: 'Send query to Gemini' },
   { key: 'copyResponse', label: 'Copy Response', hint: 'Copy Gemini output' },
   { key: 'secondaryAction', label: 'Secondary Action', hint: 'Reveal file / username / FlightAware' },
-  { key: 'openInGhostty', label: 'Open in Ghostty', hint: 'Open folder/file dir in Ghostty' },
+  { key: 'openInGhostty', label: 'Open in Terminal', hint: 'Open folder/file dir in preferred terminal' },
   { key: 'totpAction', label: 'Copy 2FA TOTP', hint: 'Bitwarden 2FA code' },
   { key: 'clearQuery', label: 'Clear Input', hint: 'Reset search bar' },
   { key: 'pinItem', label: 'Pin Item', hint: 'Pin clipboard entry' },
@@ -72,7 +72,7 @@ const PREFIX_FIELDS: Array<{ key: keyof PrefixConfig; label: string }> = [
   { key: 'contentSearch', label: 'File Content Search' },
   { key: 'spell', label: 'Offline Spell Check' },
   { key: 'contacts', label: 'Local Contacts' },
-  { key: 'terminal', label: 'Ghostty Command' },
+  { key: 'terminal', label: 'Terminal Command' },
   { key: 'settings', label: 'Open Settings' },
 ];
 

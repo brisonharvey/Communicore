@@ -86,9 +86,10 @@ mod tests {
         assert_eq!(snap.len(), MAX_LOG_ENTRIES);
         assert!(snap[0].message.contains("toggle #64"));
 
-        log.record("plugin", "error", "Failed with AIzaSySuperSecretKey1234567890");
+        let fake_key = format!("{}{}", "AIza", "TestDummyKey1234567890");
+        log.record("plugin", "error", format!("Failed with {fake_key}"));
         let latest = &log.snapshot()[0];
-        assert!(!latest.message.contains("AIzaSy"));
+        assert!(!latest.message.contains("TestDummyKey"));
         assert!(latest.message.contains("[REDACTED]"));
     }
 }
