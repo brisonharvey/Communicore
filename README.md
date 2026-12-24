@@ -31,7 +31,7 @@ Built with **Tauri v2 (Rust + Tokio)** and **React 18 + TypeScript + Tailwind CS
 Download the latest `Communicore_x.y.z_amd64.deb` from [GitHub Releases](https://github.com/brisonharvey/Communicore/releases), then run:
 
 ```bash
-sudo apt install ./Communicore_1.0.0_amd64.deb
+sudo apt install ./Communicore_1.0.1_amd64.deb
 ```
 
 Optional recommended CLI utilities for full feature coverage:
@@ -40,12 +40,45 @@ Optional recommended CLI utilities for full feature coverage:
 sudo apt install -y fd-find ripgrep aspell wl-clipboard playerctl wireplumber
 ```
 
-### 2. Enable the Resident User Daemon
+### 2. Launch Automatically on Startup
+
+Communicore is designed to run silently in the background (`--hidden`) so your global shortcut wakes it in milliseconds.
+
+#### Option A: `systemd` User Service (Recommended for `.deb` installs)
+
+The `.deb` package installs `/usr/lib/systemd/user/communicore.service` tied to `graphical-session.target`. Enable it once to start immediately and auto-launch on every login:
 
 ```bash
 systemctl --user daemon-reload
 systemctl --user enable --now communicore.service
 ```
+
+Verify it is running (or disable auto-start later):
+
+```bash
+systemctl --user status communicore.service
+# To disable startup later:
+# systemctl --user disable --now communicore.service
+```
+
+#### Option B: XDG Autostart (AppImage or Non-`systemd` Desktops)
+
+If you use the AppImage (or prefer GNOME Startup Applications / XDG Autostart), create `~/.config/autostart/communicore.desktop`:
+
+```bash
+mkdir -p ~/.config/autostart
+cat << 'EOF' > ~/.config/autostart/communicore.desktop
+[Desktop Entry]
+Type=Application
+Name=Communicore
+Comment=Keyboard-first Wayland desktop command palette
+Exec=/usr/bin/communicore --hidden
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+```
+
+*(If using the AppImage, replace `/usr/bin/communicore` with the full path to your `Communicore_1.0.1_amd64.AppImage`.)*
 
 ### 3. Bind Your Global Hotkey
 
@@ -59,7 +92,7 @@ On other Wayland compositors (Hyprland, Sway, KDE Plasma), bind your preferred s
 
 ### AppImage
 
-Download `Communicore_1.0.0_amd64.AppImage`, make it executable (`chmod +x`), and launch it directly.
+Download `Communicore_1.0.1_amd64.AppImage`, make it executable (`chmod +x`), and launch it directly (or add it to `~/.config/autostart/communicore.desktop` as shown above).
 
 ---
 
