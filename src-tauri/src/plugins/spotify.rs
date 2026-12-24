@@ -232,6 +232,45 @@ async fn fetch_track_info() -> Option<TrackInfo> {
     parse_metadata_output(&player, &stdout)
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeSpotifySummary {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+}
+
+pub async fn fetch_home_spotify() -> Option<HomeSpotifySummary> {
+    let info = fetch_track_info().await?;
+    Some(HomeSpotifySummary {
+        title: info.title,
+        artist: info.artist,
+        playing: info.status.eq_ignore_ascii_case("playing"),
+    })
+}
+
+fn launch_spotify_app() -> Result<String, String> {
+    let attempts: &[(&str, &[&str])] = &[
+        ("gtk-launch", &["spotify"]),
+        ("spotify", &[]),
+        ("flatpak", &["run", "com.spotify.Client"]),
+    ];
+    let mut last_err = String::new();
+    for (bin, args) in attempts {
+        match std::process::Command::new(bin)
+            .args(*args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(_) => return Ok("Launching Spotify…".to_string()),
+            Err(err) => last_err = err.to_string(),
+        }
+    }
+    Err(format!("Could not launch Spotify ({last_err})"))
+}
+
 async fn run_playerctl(cmd: SpotifyCommand) -> Result<PluginExecutionResult, String> {
     let Some(player) = detect_target_player().await else {
         return Err("No active Spotify or MPRIS media player found.".to_string());
@@ -366,14 +405,14 @@ impl Plugin for SpotifyPlugin {
                         LauncherItem {
                             id: "spotify:inactive".to_string(),
                             category: LauncherCategory::Spotify,
-                            title: "No active Spotify / MPRIS player".to_string(),
-                            subtitle: Some("Start Spotify or play media to control playback".to_string()),
+                            title: "Spotify / MPRIS is not running — Launch Spotify".to_string(),
+                            subtitle: Some("Press Enter to launch Spotify or start playing media".to_string()),
                             icon: None,
                             score: 990,
                             requires_confirm: None,
                             action: LauncherAction {
                                 action_type: LauncherActionType::Plugin,
-                                payload: "spotify:noop".to_string(),
+                                payload: "spotify:launch".to_string(),
                             },
                         },
                     );
@@ -386,6 +425,12 @@ impl Plugin for SpotifyPlugin {
 
     fn execute<'a>(&'a self, payload: &'a str) -> PluginFuture<'a, Result<PluginExecutionResult, String>> {
         Box::pin(async move {
+            if payload == "spotify:launch" {
+                let msg = tokio::task::spawn_blocking(launch_spotify_app)
+                    .await
+                    .map_err(|err| format!("Failed to join Spotify launch task: {err}"))??;
+                return Ok(PluginExecutionResult::done(msg));
+            }
             if payload == "spotify:noop" {
                 return Ok(PluginExecutionResult::keep_open_and_refresh(
                     "Start Spotify or play media to control playback",

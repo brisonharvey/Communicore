@@ -43,7 +43,7 @@ pub struct FilePreviewData {
     pub entry_count: Option<usize>,
 }
 
-fn detect_rg_binary() -> Option<&'static str> {
+pub fn detect_rg_binary() -> Option<&'static str> {
     RG_BINARY
         .get_or_init(|| {
             let exists = Command::new("rg")

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   AppConfig,
+  DiagnosticEvent,
   EnabledPlugins,
   PreferredTerminal,
   SystemHealthReport,
@@ -51,12 +52,22 @@ export function DiagnosticsTab({
   onCopyText,
 }: DiagnosticsTabProps) {
   const [health, setHealth] = useState<SystemHealthReport | null>(null);
+  const [logs, setLogs] = useState<DiagnosticEvent[]>([]);
   const [bindMessage, setBindMessage] = useState<string | null>(null);
 
   const loadHealth = () => {
     invoke<SystemHealthReport>('get_system_health')
       .then((res) => setHealth(res))
       .catch(() => setHealth(null));
+    invoke<DiagnosticEvent[]>('get_diagnostics_log')
+      .then((res) => setLogs(res))
+      .catch(() => setLogs([]));
+  };
+
+  const clearLogs = () => {
+    void invoke('clear_diagnostics_log')
+      .then(() => setLogs([]))
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -262,6 +273,54 @@ export function DiagnosticsTab({
             </button>
           </div>
         )}
+      </section>
+
+      <section className="rounded-xl border border-epcot-border/60 bg-white/[0.03] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[12px] font-semibold text-epcot-text">
+              Runtime Diagnostics Log
+            </h3>
+            <p className="text-[11px] text-epcot-muted">
+              Recent IPC, search, and plugin events (secrets automatically redacted).
+            </p>
+          </div>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={loadHealth}
+              className="rounded border border-epcot-border/70 px-2 py-0.5 text-[10.5px] text-epcot-text hover:border-epcot-bright/60"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={clearLogs}
+              className="rounded border border-epcot-border/70 px-2 py-0.5 text-[10.5px] text-epcot-muted hover:text-epcot-text"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+        <div className="mt-2 max-h-[120px] space-y-1 overflow-y-auto rounded-lg border border-epcot-border/50 bg-black/30 p-2 font-mono text-[10.5px]">
+          {logs.length === 0 ? (
+            <p className="text-epcot-muted">No diagnostic events recorded yet.</p>
+          ) : (
+            logs.map((ev, idx) => (
+              <div key={`${ev.timestamp}-${idx}`} className="flex items-start gap-2">
+                <span className="shrink-0 text-epcot-muted">{ev.timestamp}</span>
+                <span
+                  className={`shrink-0 uppercase ${
+                    ev.level === 'error' ? 'text-rose-300' : 'text-epcot-cyan'
+                  }`}
+                >
+                  [{ev.source}]
+                </span>
+                <span className="min-w-0 break-all text-epcot-text/90">{ev.message}</span>
+              </div>
+            ))
+          )}
+        </div>
       </section>
     </div>
   );

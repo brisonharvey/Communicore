@@ -35,6 +35,14 @@ pub struct CalendarEvent {
     pub join_url: Option<String>,
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeCalendarSummary {
+    pub title: String,
+    pub time_label: String,
+    pub join_url: Option<String>,
+}
+
 type CachedCalendarList = Option<(Instant, Vec<CalendarEvent>)>;
 
 #[derive(Clone, Default)]
@@ -47,6 +55,28 @@ impl CalendarCache {
         if let Ok(mut guard) = self.cached.write() {
             *guard = None;
         }
+    }
+
+    pub fn next_upcoming_cached(&self) -> Option<HomeCalendarSummary> {
+        let now = Local::now();
+        let guard = self.cached.read().ok()?;
+        let (_, events) = guard.as_ref()?;
+        let next = events
+            .iter()
+            .filter(|ev| ev.end.unwrap_or(ev.start) >= now)
+            .min_by_key(|ev| ev.start)?;
+        let time_label = if next.all_day {
+            "All day".to_string()
+        } else if next.start.date_naive() == now.date_naive() {
+            next.start.format("%-I:%M %p").to_string()
+        } else {
+            next.start.format("%a %-I:%M %p").to_string()
+        };
+        Some(HomeCalendarSummary {
+            title: next.summary.clone(),
+            time_label,
+            join_url: next.join_url.clone(),
+        })
     }
 }
 

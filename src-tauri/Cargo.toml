@@ -1,6 +1,6 @@
 [package]
 name = "communicore"
-version = "1.0.0"
+version = "1.0.1"
 description = "Fast, keyboard-first, Wayland-friendly desktop launcher for Zorin OS"
 edition = "2021"
 

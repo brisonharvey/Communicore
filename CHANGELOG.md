@@ -2,6 +2,15 @@
 
 All notable changes to **Communicore** are documented here.
 
+## [1.0.1] - 2026-12-23
+### Added
+- **Pavilion Accent Rings & Sub-Pane Breadcrumbs:** Active prefix modes (`sp`, `wx`, `t`/`td`, `fl`, `wdw`, `?`) tint the `SearchBar` ring; `FileActionsPane`, `TrackerDetailPane`, and `GeminiPreviewPane` render a single-line breadcrumb bar with `Esc` backstepping.
+- **4-Tile `ZeroQueryHome` Hub:** Expanded idle hub into 4 calm glass tiles (Quick Launch + Timer, Weather, Spotify Now Playing, and Up Next ICS Calendar Event) with graceful offline degradation.
+- **Opt-In Time-of-Day Atmosphere:** Optional Settings toggle shifting `EpcotBackdrop` subtly between daytime cool glass (06:30–18:30) and evening indigo/warm gold glow.
+- **Per-Query Frecency Ranking:** Extended `FrecencyStore` with local per-query selection counts (`0600` JSON, zero telemetry, skipping sensitive categories) so choosing an item 2+ times for the same short query promotes it to position 1.
+- **Onstage Recovery & `%s` URL Bangs:** Missing keyring secrets deep-link directly to the matching Settings slot; inactive Spotify offers one-click launch; `WebBang` templates now accept `%s` alongside `{query}`.
+- **Runtime Diagnostics Log:** Added a bounded, secret-redacted in-memory event log inside **Settings → Plugins & Health** for socket IPC, `fd`/`rg` search, and plugin errors.
+
 ## [1.0.0] - 2026-12-23
 ### Added
 - **Interactive 3-Step First-Run Onboarding Wizard:** One-click GNOME Wayland hotkey binder (`Super+Space` / `Alt+Space`), terminal/theme/plugin picker, and System Dependency Health Check.

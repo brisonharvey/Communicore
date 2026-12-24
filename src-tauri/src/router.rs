@@ -632,6 +632,7 @@ pub fn route_local_query(raw_query: &str, svc: &RouterServices<'_>) -> SearchRes
 
     for item in &mut items {
         item.score += svc.frecency.boost_for(&item.id);
+        item.score += svc.frecency.query_boost_for(&expanded, &item.id);
     }
 
     items.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.title.cmp(&b.title)));

@@ -85,6 +85,7 @@ function App() {
   const [showTodoistTokenBar, setShowTodoistTokenBar] = useState(false);
   const [hasTodoistToken, setHasTodoistToken] = useState<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocusSecret, setSettingsFocusSecret] = useState<keyof SecretStatuses | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [trackerPane, setTrackerPane] = useState<TrackerPaneData | null>(null);
@@ -698,6 +699,7 @@ function App() {
           outcome = await invoke<ExecuteOutcome>('execute_item', {
             item: dispatchedItem,
             confirmed,
+            query: query.trim() || null,
           });
         } finally {
           if (isPinentryUnlock) {
@@ -707,11 +709,22 @@ function App() {
         }
         setPendingConfirm(null);
 
-        if (outcome.missingSecret === 'todoist') {
-          setShowTodoistTokenBar(true);
-          void refreshTodoistTokenStatus();
+        if (outcome.missingSecret) {
+          if (outcome.missingSecret === 'todoist') {
+            setShowTodoistTokenBar(true);
+            void refreshTodoistTokenStatus();
+          } else if (
+            outcome.missingSecret === 'gemini' ||
+            outcome.missingSecret === 'airlabs' ||
+            outcome.missingSecret === 'flightaware' ||
+            outcome.missingSecret === 'calendarIcs'
+          ) {
+            setSettingsFocusSecret(outcome.missingSecret);
+            setSettingsOpen(true);
+            void refreshSecretStatuses();
+          }
           if (outcome.message) {
-            showStatus(outcome.message, 3000);
+            showStatus(outcome.message, 3200);
           }
           return;
         }
@@ -1592,7 +1605,7 @@ function App() {
         }
         className="communicore-shell w-full rounded-2xl overflow-hidden flex flex-col max-h-[512px]"
       >
-        <EpcotBackdrop />
+        <EpcotBackdrop timeOfDayAtmosphere={config.timeOfDayAtmosphere} />
         <div className="relative z-10 flex flex-col w-full">
           <SearchBar
             ref={inputRef}
@@ -1797,6 +1810,8 @@ function App() {
           <SettingsPane
             config={config}
             secretStatuses={secretStatuses}
+            initialTab={settingsFocusSecret ? 'integrations' : undefined}
+            highlightSecret={settingsFocusSecret}
             onSaveConfig={async (next) => {
               const saved = await invoke<AppConfig>('save_config', { config: next });
               setConfig(saved);
@@ -1840,6 +1855,7 @@ function App() {
             }}
             onClose={() => {
               setSettingsOpen(false);
+              setSettingsFocusSecret(null);
               focusInput(false);
             }}
           />
@@ -2028,6 +2044,14 @@ function App() {
             }}
             onOpenTimers={() => {
               setQuery(`${config.prefixes.timers || 'tm'} `);
+              focusInput(false);
+            }}
+            onOpenSpotify={() => {
+              setQuery(`${config.prefixes.spotify || 'sp'} `);
+              focusInput(false);
+            }}
+            onOpenCalendar={() => {
+              setQuery(`${config.prefixes.calendar || 'cal'} `);
               focusInput(false);
             }}
           />

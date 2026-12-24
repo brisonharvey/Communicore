@@ -88,6 +88,13 @@ export interface ToolCheck {
   aptPackage: string;
 }
 
+export interface DiagnosticEvent {
+  timestamp: string;
+  source: string;
+  level: string;
+  message: string;
+}
+
 export interface SystemHealthReport {
   desktop: string;
   sessionType: string;
@@ -253,6 +260,7 @@ export interface AppConfig {
   weatherUnit: WeatherUnit;
   theme: ThemePreset;
   monorailStripe: MonorailStripe;
+  timeOfDayAtmosphere: boolean;
   showZeroQueryHome: boolean;
   calendarIcsPath: string;
   contactsSource: ContactsSource;
@@ -287,10 +295,24 @@ export interface HomeWeatherSummary {
   condition: string;
 }
 
+export interface HomeSpotifySummary {
+  title: string;
+  artist: string;
+  playing: boolean;
+}
+
+export interface HomeCalendarSummary {
+  title: string;
+  timeLabel: string;
+  joinUrl?: string;
+}
+
 export interface HomeStripData {
   topItems: LauncherItem[];
   activeTimer: HomeTimerSummary | null;
   weather: HomeWeatherSummary | null;
+  spotify: HomeSpotifySummary | null;
+  nextEvent: HomeCalendarSummary | null;
 }
 
 export interface FlightDetail {
@@ -447,6 +469,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   weatherUnit: 'fahrenheit',
   theme: 'beacon_of_magic',
   monorailStripe: 'coral',
+  timeOfDayAtmosphere: false,
   showZeroQueryHome: true,
   calendarIcsPath: '',
   contactsSource: 'auto',

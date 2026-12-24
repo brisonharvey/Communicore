@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { GeminiActionNotice } from '../types/commands';
+import { BreadcrumbBar } from './BreadcrumbBar';
 
 interface GeminiPreviewPaneProps {
   prompt: string;
@@ -392,6 +393,10 @@ export function GeminiPreviewPane({
       className="epcot-enter flex flex-col max-h-[440px]"
     >
       <div className="epcot-divider" />
+      <BreadcrumbBar
+        segments={['Home', 'Gemini', prompt.slice(0, 32) || 'Assistant']}
+        onBack={onClose}
+      />
       <header className="px-3 pt-2.5 pb-2">
         <div className="epcot-section-bar px-3 py-1.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">

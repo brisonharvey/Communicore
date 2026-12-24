@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FilePreviewData } from '../types/commands';
+import { BreadcrumbBar } from './BreadcrumbBar';
 
 export type FilePaneState =
   | { mode: 'actions'; path: string; isDir: boolean }
@@ -225,6 +226,18 @@ export function FileActionsPane({
   return (
     <section aria-label="File actions and preview" className="epcot-enter flex flex-col max-h-[440px]">
       <div className="epcot-divider" />
+      <BreadcrumbBar
+        segments={[
+          'Home',
+          'Files',
+          pane.mode === 'preview'
+            ? `Preview · ${basename(pane.path)}`
+            : pane.mode === 'batch'
+              ? `Buffer (${pane.paths.length})`
+              : `Actions · ${basename(pane.path)}`,
+        ]}
+        onBack={onClose}
+      />
 
       <header className="px-3 pt-2.5 pb-2">
         <div className="epcot-section-bar px-3 py-1.5 flex items-center justify-between gap-2">

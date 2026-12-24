@@ -1,4 +1,10 @@
 import { useMemo } from 'react';
+import { getTimeOfDayPhase, type AtmospherePhase } from '../utils/atmosphere';
+
+interface EpcotBackdropProps {
+  timeOfDayAtmosphere?: boolean;
+  phaseOverride?: AtmospherePhase;
+}
 
 const STEP_X = 36;
 const STEP_Y = STEP_X * 0.8660254; // Equilateral triangle height (~31.18)
@@ -45,7 +51,11 @@ function Starlight({ id, cx, cy, ray, accent }: StarlightProps) {
  * equilateral-triangle lattice and delicate 4-point starlight glints.
  * Colors come from the active theme's `--epcot-accent-*` variables.
  */
-export function EpcotBackdrop() {
+export function EpcotBackdrop({
+  timeOfDayAtmosphere = false,
+  phaseOverride,
+}: EpcotBackdropProps) {
+  const phase = timeOfDayAtmosphere ? (phaseOverride ?? getTimeOfDayPhase()) : null;
 
   const meshPath = useMemo(() => {
     const startX = 396;
@@ -74,7 +84,21 @@ export function EpcotBackdrop() {
   }, []);
 
   return (
-    <svg
+    <>
+      {phase ? (
+        <div
+          aria-hidden="true"
+          data-atmosphere-phase={phase}
+          className="pointer-events-none absolute inset-0 z-0 transition-opacity duration-700"
+          style={{
+            background:
+              phase === 'daylight'
+                ? 'radial-gradient(ellipse at 18% 0%, rgba(56, 189, 248, 0.14), transparent 58%), radial-gradient(ellipse at 88% 100%, rgba(186, 230, 253, 0.10), transparent 55%)'
+                : 'radial-gradient(ellipse at 16% 0%, rgba(99, 102, 241, 0.16), transparent 58%), radial-gradient(ellipse at 86% 100%, rgba(251, 191, 36, 0.12), transparent 55%)',
+          }}
+        />
+      ) : null}
+      <svg
       aria-hidden="true"
       viewBox="0 0 672 512"
       preserveAspectRatio="xMaxYMin slice"
@@ -96,5 +120,6 @@ export function EpcotBackdrop() {
       <Starlight id="star-pink" cx={644} cy={172} ray={6.5} accent="b" />
       <Starlight id="star-rose" cx={568} cy={312} ray={6.0} accent="c" />
     </svg>
+    </>
   );
 }

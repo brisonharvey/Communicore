@@ -19,6 +19,48 @@ function matchesPrefixToken(start: string, trimmed: string, prefix: string): boo
   return tl === p || sl.startsWith(`${p} `);
 }
 
+export function detectPavilionRing(
+  query: string,
+  prefixes: PrefixConfig = DEFAULT_APP_CONFIG.prefixes
+): string {
+  const start = query.trimStart();
+  const trimmed = start.trimEnd();
+  if (matchesPrefixToken(start, trimmed, prefixes.spotify)) {
+    return 'ring-1 ring-inset ring-emerald-400/45 bg-emerald-400/[0.04]';
+  }
+  if (
+    matchesPrefixToken(start, trimmed, prefixes.weather) ||
+    (prefixes.weather.toLowerCase() === 'wx' && matchesPrefixToken(start, trimmed, 'weather'))
+  ) {
+    return 'ring-1 ring-inset ring-sky-400/45 bg-sky-400/[0.04]';
+  }
+  if (
+    matchesPrefixToken(start, trimmed, prefixes.todoistToday) ||
+    start.toLowerCase().startsWith(`${prefixes.todoistAdd.toLowerCase()} `)
+  ) {
+    return 'ring-1 ring-inset ring-epcot-pink/45 bg-epcot-pink/[0.04]';
+  }
+  if (
+    matchesPrefixToken(start, trimmed, prefixes.flights) ||
+    (prefixes.flights.toLowerCase() === 'fl' && matchesPrefixToken(start, trimmed, 'flight'))
+  ) {
+    return 'ring-1 ring-inset ring-epcot-cyan/45 bg-epcot-cyan/[0.04]';
+  }
+  if (
+    matchesPrefixToken(start, trimmed, prefixes.disney) ||
+    (prefixes.disney.toLowerCase() === 'wdw' &&
+      ['epcot', 'ep', 'mk', 'magic', 'hs', 'dhs', 'hollywood', 'ak', 'dak', 'animal', 'dl', 'dlr', 'disneyland', 'dca', 'disney'].some((p) =>
+        matchesPrefixToken(start, trimmed, p)
+      ))
+  ) {
+    return 'ring-1 ring-inset ring-amber-400/45 bg-amber-400/[0.04]';
+  }
+  if (matchesPrefixToken(start, trimmed, prefixes.gemini)) {
+    return 'ring-1 ring-inset ring-epcot-violet/50 bg-epcot-violet/[0.05]';
+  }
+  return '';
+}
+
 function detectBadge(
   query: string,
   prefixes: PrefixConfig
@@ -296,8 +338,12 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(
         }
       : detectBadge(query, prefixes);
 
+    const pavilionRing = activeMode ? '' : detectPavilionRing(query, prefixes);
+
     return (
-      <div className="h-[66px] shrink-0 flex items-center gap-3 px-4">
+      <div
+        className={`h-[66px] shrink-0 flex items-center gap-3 px-4 transition-colors duration-150 ${pavilionRing}`}
+      >
         <CommuniCoreHubEmblem isLoading={isLoading} />
 
         {badge ? (

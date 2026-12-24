@@ -495,6 +495,8 @@ pub struct AppConfig {
     pub theme: ThemePreset,
     #[serde(default)]
     pub monorail_stripe: MonorailStripe,
+    #[serde(default)]
+    pub time_of_day_atmosphere: bool,
     #[serde(default = "default_true")]
     pub show_zero_query_home: bool,
     #[serde(default)]
@@ -530,6 +532,7 @@ impl Default for AppConfig {
             weather_unit: WeatherUnit::default(),
             theme: ThemePreset::default(),
             monorail_stripe: MonorailStripe::default(),
+            time_of_day_atmosphere: false,
             show_zero_query_home: true,
             calendar_ics_path: String::new(),
             contacts_source: ContactsSource::default(),
@@ -700,6 +703,8 @@ pub fn build_bang_url(template: &str, query: &str) -> String {
     let encoded = percent_encode_query(query.trim());
     if template.contains("{query}") {
         template.replace("{query}", &encoded)
+    } else if template.contains("%s") {
+        template.replace("%s", &encoded)
     } else {
         format!("{template}{encoded}")
     }

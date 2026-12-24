@@ -30,6 +30,8 @@ interface SettingsPaneProps {
   onOpenWizard?: () => void;
   onOpenHelp?: () => void;
   onCopyText?: (text: string, label: string) => void;
+  initialTab?: SettingsTab;
+  highlightSecret?: keyof SecretStatuses | null;
   onClose: () => void;
 }
 
@@ -166,9 +168,11 @@ export function SettingsPane({
   onOpenWizard,
   onOpenHelp,
   onCopyText,
+  initialTab,
+  highlightSecret = null,
   onClose,
 }: SettingsPaneProps) {
-  const [tab, setTab] = useState<SettingsTab>('aliases');
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'aliases');
   const [draft, setDraft] = useState<AppConfig>(config);
   const [maxItemsInput, setMaxItemsInput] = useState(String(config.clipboard.maxItems));
   const [saving, setSaving] = useState(false);
@@ -886,6 +890,38 @@ export function SettingsPane({
                   </div>
                 </div>
               ) : null}
+
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11.5px] font-medium text-epcot-text">
+                    Time-of-Day Atmosphere (Opt-In)
+                  </div>
+                  <div className="text-[10.5px] text-epcot-muted">
+                    Subtle daylight glass (06:30–18:30) vs. evening indigo/warm gold glow
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={draft.timeOfDayAtmosphere}
+                  disabled={saving}
+                  onClick={() =>
+                    void persistPatch(
+                      { timeOfDayAtmosphere: !draft.timeOfDayAtmosphere },
+                      draft.timeOfDayAtmosphere
+                        ? 'Disabled time-of-day atmosphere'
+                        : 'Enabled time-of-day atmosphere',
+                    )
+                  }
+                  className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold uppercase border transition-colors ${
+                    draft.timeOfDayAtmosphere
+                      ? 'bg-epcot-cyan/20 border-epcot-cyan/50 text-epcot-bright'
+                      : 'bg-white/5 border-epcot-ice/20 text-epcot-muted hover:text-white'
+                  }`}
+                >
+                  {draft.timeOfDayAtmosphere ? 'On' : 'Off'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -1381,7 +1417,11 @@ export function SettingsPane({
                 return (
                   <div
                     key={service}
-                    className="px-3 py-2 rounded-xl border border-epcot-ice/15 bg-slate-900/45 flex flex-col gap-1.5"
+                    className={`px-3 py-2 rounded-xl border flex flex-col gap-1.5 ${
+                      highlightSecret === service
+                        ? 'border-epcot-cyan/70 bg-epcot-cyan/10 ring-1 ring-epcot-cyan/40'
+                        : 'border-epcot-ice/15 bg-slate-900/45'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div>

@@ -3,6 +3,7 @@
 mod ai;
 mod commands;
 mod config;
+mod diagnostics;
 mod plugins;
 mod router;
 mod security;
@@ -11,7 +12,7 @@ mod types;
 use ai::gemini::{self, GeminiState};
 use commands::apps::AppCache;
 use commands::bookmarks::BookmarkCache;
-use commands::calendar::CalendarCache;
+use commands::calendar::{CalendarCache, HomeCalendarSummary};
 use commands::clipboard::{self, ClipboardStore};
 use commands::color;
 use commands::contacts::ContactsCache;
@@ -23,9 +24,11 @@ use commands::notes;
 use commands::system;
 use commands::timers::{HomeTimerSummary, TimerManager};
 use config::{AppConfig, ConfigState};
+use diagnostics::{DiagnosticEvent, DiagnosticsLog};
 use plugins::dictionary::{self, DictionaryDetail};
 use plugins::disney::{self, DisneyCache, DisneyParkDetail};
 use plugins::flights::{self, FlightDetail, FlightStore};
+use plugins::spotify::{self, HomeSpotifySummary};
 use plugins::weather::{self, HomeWeatherSummary, WeatherCache, WeatherDetail};
 use plugins::PluginRegistry;
 use router::RouterServices;
@@ -308,6 +311,9 @@ fn spawn_ipc_server(app: AppHandle, std_listener: StdUnixListener) {
                                 Some(IpcCommand::Toggle) => {
                                     let _ = writer.write_all(b"ok\n").await;
                                     let _ = writer.flush().await;
+                                    app_handle
+                                        .state::<DiagnosticsLog>()
+                                        .record("ipc", "info", "Socket toggle received");
                                     toggle_main_window(&app_handle);
                                 }
                                 Some(IpcCommand::Show) => {
@@ -399,6 +405,7 @@ fn search_local(
 async fn search_files(
     query: String,
     config_state: State<'_, ConfigState>,
+    diagnostics_log: State<'_, DiagnosticsLog>,
 ) -> Result<Vec<LauncherItem>, String> {
     let config = config_state.snapshot();
     let expanded = router::expand_query_with_config(&query, &config);
@@ -409,10 +416,24 @@ async fn search_files(
         let prefix_sp = format!("{} ", prefix.to_ascii_lowercase());
         if lower.starts_with(&prefix_sp) {
             let rest = &start[prefix.len() + 1..];
-            return files::search_file_contents(rest).await;
+            let res = files::search_file_contents(rest).await;
+            diagnostics_log.record(
+                "files",
+                if res.is_ok() { "info" } else { "error" },
+                format!(
+                    "Content search ({}) -> {}",
+                    if files::detect_rg_binary().is_some() { "rg" } else { "grep" },
+                    res.as_ref().map(|v| format!("{} hits", v.len())).unwrap_or_else(|e| e.clone())
+                ),
+            );
+            return res;
         }
     }
-    files::search_files(&expanded).await
+    let res = files::search_files(&expanded).await;
+    if let Err(ref err) = res {
+        diagnostics_log.record("files", "error", format!("fd search failed: {err}"));
+    }
+    res
 }
 
 #[tauri::command]
@@ -438,17 +459,26 @@ async fn search_plugin(
 async fn execute_item(
     item: LauncherItem,
     confirmed: Option<bool>,
+    query: Option<String>,
     app_cache: State<'_, AppCache>,
     plugins: State<'_, PluginRegistry>,
     clipboard_store: State<'_, ClipboardStore>,
     timer_manager: State<'_, TimerManager>,
     frecency: State<'_, FrecencyStore>,
     config_state: State<'_, ConfigState>,
+    diagnostics_log: State<'_, DiagnosticsLog>,
 ) -> Result<ExecuteOutcome, String> {
     let is_confirmed = confirmed.unwrap_or(false);
+    let query_str = query.unwrap_or_default();
 
     if item.action.action_type == LauncherActionType::Plugin {
-        let res = plugins.execute(&item.action.payload).await?;
+        let res = match plugins.execute(&item.action.payload).await {
+            Ok(r) => r,
+            Err(err) => {
+                diagnostics_log.record("plugin", "error", format!("{}: {err}", item.action.payload));
+                return Err(err);
+            }
+        };
         return Ok(ExecuteOutcome {
             message: Some(res.message),
             keep_open: res.keep_open,
@@ -579,7 +609,7 @@ async fn execute_item(
             }
             if item.category == LauncherCategory::System {
                 let message = system::execute_system_payload(&item.action.payload, is_confirmed)?;
-                frec.record(&item);
+                frec.record_for_query(&query_str, &item);
                 Ok(ExecuteOutcome {
                     message: Some(message),
                     keep_open: false,
@@ -588,7 +618,7 @@ async fn execute_item(
                 })
             } else {
                 cache.launch_by_id(&item.action.payload)?;
-                frec.record(&item);
+                frec.record_for_query(&query_str, &item);
                 Ok(ExecuteOutcome {
                     message: None,
                     keep_open: false,
@@ -980,15 +1010,19 @@ struct HomeStripData {
     top_items: Vec<LauncherItem>,
     active_timer: Option<HomeTimerSummary>,
     weather: Option<HomeWeatherSummary>,
+    spotify: Option<HomeSpotifySummary>,
+    next_event: Option<HomeCalendarSummary>,
 }
 
 #[tauri::command]
-fn get_home_strip(
+async fn get_home_strip(
     frecency: State<'_, FrecencyStore>,
     app_cache: State<'_, AppCache>,
     timer_manager: State<'_, TimerManager>,
     weather_cache: State<'_, WeatherCache>,
-) -> HomeStripData {
+    calendar_cache: State<'_, CalendarCache>,
+    config_state: State<'_, ConfigState>,
+) -> Result<HomeStripData, String> {
     let mut top_items = frecency.top_home_items(4);
     for item in &mut top_items {
         if item.category == LauncherCategory::App && item.icon.is_none() {
@@ -996,7 +1030,6 @@ fn get_home_strip(
         }
     }
     if top_items.is_empty() {
-        // Gentle first-run fallback before any frecency history exists
         for candidate in ["ghostty", "chrome", "files", "settings"] {
             if let Some(item) = app_cache.search(candidate, 1).into_iter().next() {
                 if !top_items.iter().any(|existing| existing.id == item.id) {
@@ -1008,11 +1041,28 @@ fn get_home_strip(
             }
         }
     }
-    HomeStripData {
+    let spotify_summary = if config_state.snapshot().enabled_plugins.spotify {
+        spotify::fetch_home_spotify().await
+    } else {
+        None
+    };
+    Ok(HomeStripData {
         top_items,
         active_timer: timer_manager.next_active_summary(),
         weather: weather_cache.cached_summary(),
-    }
+        spotify: spotify_summary,
+        next_event: calendar_cache.next_upcoming_cached(),
+    })
+}
+
+#[tauri::command]
+fn get_diagnostics_log(diagnostics_log: State<'_, DiagnosticsLog>) -> Vec<DiagnosticEvent> {
+    diagnostics_log.snapshot()
+}
+
+#[tauri::command]
+fn clear_diagnostics_log(diagnostics_log: State<'_, DiagnosticsLog>) {
+    diagnostics_log.clear();
 }
 
 #[tauri::command]
@@ -1296,6 +1346,8 @@ fn main() {
     let flight_store = FlightStore::load();
     let weather_cache = WeatherCache::default();
     let disney_cache = DisneyCache::default();
+    let diagnostics_log = DiagnosticsLog::default();
+    diagnostics_log.record("ipc", "info", "Communicore daemon started on Unix socket");
     let plugin_registry = PluginRegistry::with_services(
         clipboard_store.clone(),
         flight_store.clone(),
@@ -1325,11 +1377,14 @@ fn main() {
         .manage(flight_store)
         .manage(weather_cache)
         .manage(disney_cache)
+        .manage(diagnostics_log)
         .invoke_handler(tauri::generate_handler![
             hide_window,
             get_platform_info,
             get_system_health,
             bind_gnome_hotkey,
+            get_diagnostics_log,
+            clear_diagnostics_log,
             get_home_strip,
             search_local,
             search_files,

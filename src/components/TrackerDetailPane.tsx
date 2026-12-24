@@ -4,6 +4,7 @@ import type {
   FlightDetail,
   WeatherDetail,
 } from '../types/commands';
+import { BreadcrumbBar } from './BreadcrumbBar';
 
 export type TrackerPaneData =
   | { kind: 'loading'; title: string }
@@ -37,6 +38,30 @@ export function TrackerDetailPane({
     >
       <div className="epcot-divider" />
 
+      <BreadcrumbBar
+        segments={[
+          'Home',
+          data.kind === 'weather'
+            ? 'Weather'
+            : data.kind === 'dictionary'
+              ? 'Dictionary'
+              : data.kind === 'disney'
+                ? 'Disney Parks'
+                : data.kind === 'flight'
+                  ? 'Flights'
+                  : 'Details',
+          data.kind === 'loading' || data.kind === 'error'
+            ? data.title
+            : data.kind === 'disney'
+              ? data.detail.parkName
+              : data.kind === 'weather'
+                ? data.detail.location
+                : data.kind === 'dictionary'
+                  ? data.detail.word
+                  : data.detail.flightCode,
+        ]}
+        onBack={onClose}
+      />
       <header className="px-3 pt-2.5 pb-2">
         <div className="epcot-section-bar px-3 py-1.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
